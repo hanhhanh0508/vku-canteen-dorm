@@ -1,3 +1,5 @@
+const dns = require('dns');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -84,9 +86,9 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/canteen-orders', canteenOrderRoutes);
 
-app.get('/', (req, res) => {
-  res.send('VKU Canteen & Dorm Delivery API đang hoạt động!');
-});
+//app.get('/', (req, res) => {
+//  res.send('VKU Canteen & Dorm Delivery API đang hoạt động!');
+//});
 
 // 5. Kết nối MongoDB & Start Server
 const PORT = process.env.PORT || 5000;

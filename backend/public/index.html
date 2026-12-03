@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VKU Canteen & Dorm Delivery — Cổng Hệ Thống</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+    .card { background: #fff; width: 100%; max-width: 440px; border-radius: 12px; padding: 28px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08); }
+    h1 { margin: 0 0 6px; font-size: 22px; color: #1e3a8a; text-align: center; }
+    .sub { text-align: center; color: #64748b; font-size: 13px; margin-bottom: 20px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+    .tab { flex: 1; padding: 9px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .tab.active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+    .group { margin-bottom: 12px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    input, select { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    .btn { width: 100%; padding: 10px; background: #1d4ed8; color: #fff; border: none; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; margin-top: 6px; }
+    .btn:hover { background: #1e40af; }
+    .msg { margin-top: 12px; font-size: 13px; text-align: center; min-height: 18px; }
+    .quick-links { margin-top: 22px; padding-top: 16px; border-top: 1px dashed #cbd5e1; }
+    .quick-links p { font-size: 12px; color: #64748b; margin: 0 0 8px; text-align: center; }
+    .links-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .links-grid a { text-align: center; padding: 8px 6px; background: #eff6ff; color: #1d4ed8; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 600; }
+    .links-grid a:hover { background: #dbeafe; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>VKU Canteen & Dorm</h1>
+    <div class="sub">Hệ thống đặt món & giao hàng Ký túc xá VKU</div>
+
+    <div class="tabs">
+      <button class="tab active" id="tabLogin" type="button">Đăng nhập</button>
+      <button class="tab" id="tabRegister" type="button">Đăng ký</button>
+    </div>
+
+    <!-- Form Đăng nhập -->
+    <form id="loginForm">
+      <div class="group">
+        <label>Email</label>
+        <input type="email" id="loginEmail" placeholder="sv@vku.udn.vn" required />
+      </div>
+      <div class="group">
+        <label>Mật khẩu</label>
+        <input type="password" id="loginPassword" placeholder="••••••" required />
+      </div>
+      <button class="btn" type="submit">Đăng nhập & Vào hệ thống</button>
+    </form>
+
+    <!-- Form Đăng ký -->
+    <form id="registerForm" class="hidden">
+      <div class="group">
+        <label>Họ và tên</label>
+        <input type="text" id="regName" placeholder="Nguyễn Văn A" required />
+      </div>
+      <div class="group">
+        <label>Email</label>
+        <input type="email" id="regEmail" placeholder="sv@vku.udn.vn" required />
+      </div>
+      <div class="group">
+        <label>Mật khẩu</label>
+        <input type="password" id="regPassword" placeholder="Tối thiểu 6 ký tự" required />
+      </div>
+      <div class="group">
+        <label>Vai trò</label>
+        <select id="regRole">
+          <option value="student">Sinh viên (Đặt món)</option>
+          <option value="canteen">Chủ Căn-tin (Quản lý món & đơn)</option>
+          <option value="shipper">Shipper (Giao hàng KTX)</option>
+          <option value="admin">Admin (Quản trị hệ thống)</option>
+        </select>
+      </div>
+      <button class="btn" type="submit">Tạo tài khoản</button>
+    </form>
+
+    <div class="msg" id="statusMsg"></div>
+
+    <div class="quick-links">
+      <p>Truy cập nhanh các phân hệ (nếu đã đăng nhập sẵn):</p>
+      <div class="links-grid">
+        <a href="/student.html">Sinh viên</a>
+        <a href="/canteen.html">Căn-tin</a>
+        <a href="/admin-shipper.html">Admin / Shipper</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/portal.js"></script>
+  <script>
+    const tabLogin = document.getElementById('tabLogin');
+    const tabRegister = document.getElementById('tabRegister');
+    const loginForm = document.getElementById('loginForm');
+    const registerForm = document.getElementById('registerForm');
+    const statusMsg = document.getElementById('statusMsg');
+
+    function showMsg(text, isError = false) {
+      statusMsg.style.color = isError ? '#dc2626' : '#16a34a';
+      statusMsg.textContent = text;
+    }
+
+    tabLogin.onclick = () => {
+      tabLogin.classList.add('active');
+      tabRegister.classList.remove('active');
+      loginForm.classList.remove('hidden');
+      registerForm.classList.add('hidden');
+      showMsg('');
+    };
+
+    tabRegister.onclick = () => {
+      tabRegister.classList.add('active');
+      tabLogin.classList.remove('active');
+      registerForm.classList.remove('hidden');
+      loginForm.classList.add('hidden');
+      showMsg('');
+    };
+
+    // Xử lý Đăng nhập
+    loginForm.onsubmit = async (e) => {
+      e.preventDefault();
+      showMsg('Đang đăng nhập...');
+      try {
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value.trim(),
+            password: document.getElementById('loginPassword').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) return showMsg(data.message || 'Đăng nhập thất bại', true);
+
+        const token = data.token || data.data?.token;
+        const user = data.user || data.data?.user || data;
+        saveSession(token, user);
+        showMsg('Thành công! Đang chuyển trang...');
+        setTimeout(() => redirectByRole(user.role), 400);
+      } catch (err) {
+        showMsg('Lỗi kết nối tới server!', true);
+      }
+    };
+
+    // Xử lý Đăng ký
+    registerForm.onsubmit = async (e) => {
+      e.preventDefault();
+      showMsg('Đang tạo tài khoản...');
+      try {
+        const res = await fetch(`${API_BASE}/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('regName').value.trim(),
+            email: document.getElementById('regEmail').value.trim(),
+            password: document.getElementById('regPassword').value,
+            role: document.getElementById('regRole').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) return showMsg(data.message || 'Đăng ký thất bại', true);
+
+        showMsg('Đăng ký thành công! Mời bạn đăng nhập.');
+        tabLogin.click();
+      } catch (err) {
+        showMsg('Lỗi kết nối tới server!', true);
+      }
+    };
+  </script>
+</body>
+</html>
