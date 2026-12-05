@@ -100,6 +100,7 @@ function getAuthStatus() {
     return 'unauthenticated';
   }
 
+  const tokenKey = getTokenKey();
   const userKey = getUserKey();
   let userRaw = '';
   try {

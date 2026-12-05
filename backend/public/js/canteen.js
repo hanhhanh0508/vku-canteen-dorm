@@ -110,7 +110,16 @@ async function loadCanteens() {
   placeholder.textContent = '-- Select Canteen --';
   select.appendChild(placeholder);
 
-  const canteenList = result.data || [];
+  const allCanteens = result.data || [];
+  const currentUser = getCurrentUser();
+  const currentUserId = objectId(currentUser);
+  const isAdmin = currentUser && currentUser.role === 'admin';
+
+  // Canteen owner only sees canteens they own (prevents 403 on other owners' canteens)
+  const canteenList = (!isAdmin && currentUserId)
+    ? allCanteens.filter((c) => objectId(c.owner) === currentUserId)
+    : allCanteens;
+
   for (const canteen of canteenList) {
     const option = document.createElement('option');
     option.value = canteen._id;
@@ -118,11 +127,7 @@ async function loadCanteens() {
     select.appendChild(option);
   }
 
-  const currentUser = getCurrentUser();
-  const currentUserId = objectId(currentUser);
-  const ownedCanteen = currentUserId
-    ? canteenList.find((c) => objectId(c.owner) === currentUserId)
-    : null;
+  const ownedCanteen = canteenList[0] || null;
 
   const saved =
     sessionStorage.getItem('selectedCanteenId') ||
@@ -137,6 +142,12 @@ async function loadCanteens() {
   }
 
   canteenId = select.value;
+
+  // Auto-open Create New Canteen box if this owner has no canteen yet
+  const newBox = $('newCanteenBox');
+  if (newBox && canteenList.length === 0) {
+    newBox.classList.remove('d-none');
+  }
 }
 
 // 4. LOAD CATEGORIES
@@ -741,6 +752,76 @@ document.addEventListener('DOMContentLoaded', async () => {
     'click',
     refreshData
   );
+
+  // TOGGLE & CREATE NEW CANTEEN
+  if ($('toggleNewCanteenBtn')) {
+    $('toggleNewCanteenBtn').addEventListener('click', () => {
+      $('newCanteenBox')?.classList.toggle('d-none');
+    });
+  }
+
+  if ($('createCanteenBtn')) {
+    $('createCanteenBtn').addEventListener('click', async () => {
+      const name = $('newCanteenName')?.value?.trim();
+      const location = $('newCanteenLocation')?.value?.trim() || 'Khu K';
+      const phone = $('newCanteenPhone')?.value?.trim() || '';
+      if (!name) {
+        notify('Please enter a canteen name!', 'warning');
+        return;
+      }
+      try {
+        const res = await request('/canteens', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, location, phone })
+        });
+        const createdId = res.data?._id;
+        if (createdId) {
+          const prev = canteenId;
+          sessionStorage.setItem('selectedCanteenId', createdId);
+          localStorage.setItem('selectedCanteenId', createdId);
+          await loadCanteens();
+          changeCanteenRoom(prev, canteenId);
+          await refreshData();
+        }
+        if ($('newCanteenName')) $('newCanteenName').value = '';
+        $('newCanteenBox')?.classList.add('d-none');
+        notify('Canteen created successfully!', 'success');
+      } catch (err) {
+        notify(err.message, 'danger');
+      }
+    });
+  }
+
+  // CREATE NEW CATEGORY INLINE
+  if ($('createCategoryBtn')) {
+    $('createCategoryBtn').addEventListener('click', async () => {
+      if (!canteenId) {
+        notify('Please create or select a canteen first!', 'warning');
+        return;
+      }
+      const name = $('newCategoryName')?.value?.trim();
+      if (!name) {
+        notify('Please enter a category name!', 'warning');
+        return;
+      }
+      try {
+        const res = await request('/categories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, canteen: canteenId })
+        });
+        await loadCategories();
+        if (res.data?._id) {
+          $('foodCategory').value = res.data._id;
+        }
+        if ($('newCategoryName')) $('newCategoryName').value = '';
+        notify('Category added successfully!', 'success');
+      } catch (err) {
+        notify(err.message, 'danger');
+      }
+    });
+  }
 
   // CHANGE SELECTED CANTEEN
   $('canteenSelect').addEventListener(

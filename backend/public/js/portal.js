@@ -1,8 +1,10 @@
 // backend/public/js/portal.js
-const API_BASE = '/api';
+if (typeof window.API_BASE === 'undefined') {
+  window.API_BASE = '/api';
+}
 
 // Bản đồ điều hướng theo từng role (khớp với enum trong User.js & constants.js)
-const ROLE_ROUTES = {
+const PORTAL_ROLE_ROUTES = {
   student: '/student.html',
   canteen_owner: '/canteen.html',
   canteen: '/canteen.html',
@@ -63,7 +65,7 @@ function logoutPortal() {
 }
 
 function redirectByRole(role) {
-  const target = ROLE_ROUTES[role] || '/student.html';
+  const target = PORTAL_ROLE_ROUTES[role] || '/student.html';
   window.location.href = target;
 }
 
@@ -75,7 +77,7 @@ function mountTopPortalBar() {
   const { user } = getSession();
   const bar = document.createElement('div');
   bar.style.cssText =
-    'background:#0f172a;color:#f8fafc;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;font-family:system-ui,sans-serif;font-size:13px;position:sticky;top:0;z-index:9999;border-bottom:1px solid #334155;';
+    'background:#0f172a;color:#f8fafc;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;font-family:system-ui,sans-serif;font-size:13px;position:relative;z-index:1030;border-bottom:1px solid #334155;';
 
   const userInfo = user
     ? `<span>Xin chào, <b>${user.name || user.email}</b> (<span style="color:#38bdf8;text-transform:uppercase;">${user.role}</span>)</span>`
