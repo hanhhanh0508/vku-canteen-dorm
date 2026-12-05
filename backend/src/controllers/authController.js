@@ -15,11 +15,13 @@ const register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
+    const normalizedRole = role === 'canteen' ? 'canteen_owner' : (role || 'student');
+
     const user = await User.create({
       name,
       email,
       password: hashedPassword,
-      role: role || 'student',
+      role: normalizedRole,
       phone: phone || '',
       dormBlock: dormBlock || '',
       roomNumber: roomNumber || ''
@@ -68,6 +70,14 @@ const login = async (req, res) => {
       return res.status(401).json({
         success: false,
         message: 'Email hoặc mật khẩu không chính xác!'
+      });
+    }
+
+    // Kiểm tra trạng thái khóa tài khoản (Admin Lock)
+    if (user.status === 'locked') {
+      return res.status(403).json({
+        success: false,
+        message: 'Tài khoản của bạn đã bị khóa bởi Quản trị viên!'
       });
     }
 

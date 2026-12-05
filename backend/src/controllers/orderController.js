@@ -1,6 +1,7 @@
 const Order = require('../models/Order');
 const Food = require('../models/Food');
 const Canteen = require('../models/Canteen');
+const APP_CONSTANTS = require('../../public/js/constants');
 const {
   ALLOWED_DORM_BLOCKS,
   isValidObjectId
@@ -197,6 +198,15 @@ const createOrder = async (req, res) => {
     if (io) {
       const canteenRoom = `canteen_${targetCanteenId}`;
       io.to(canteenRoom).emit('order:new', populatedOrder);
+      io.to(canteenRoom).emit(APP_CONSTANTS.SOCKET_EVENTS.ORDER_CREATED, {
+        orderId: String(populatedOrder._id),
+        canteenId: String(targetCanteenId),
+        dormBlock: populatedOrder.dormBlock,
+        dormBuilding: populatedOrder.dormBlock,
+        roomNumber: populatedOrder.roomNumber,
+        order: populatedOrder,
+        timestamp: new Date()
+      });
     }
 
     return res.status(201).json({
@@ -354,10 +364,14 @@ const cancelOrder = async (req, res) => {
     const io = req.app.get('io');
     if (io) {
       const canteenRoom = `canteen_${order.canteen}`;
-      io.to(canteenRoom).emit('order:cancelled', {
-        orderId: order._id,
+      const cancelPayload = {
+        orderId: String(order._id),
+        canteenId: String(order.canteen),
+        status: order.status,
         message: `Đơn hàng #${order._id} đã được sinh viên hủy.`
-      });
+      };
+      io.to(canteenRoom).emit('order:cancelled', cancelPayload);
+      io.to(canteenRoom).emit(APP_CONSTANTS.SOCKET_EVENTS.ORDER_STATUS_UPDATED, cancelPayload);
     }
 
     return res.status(200).json({

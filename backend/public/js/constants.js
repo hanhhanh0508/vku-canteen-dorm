@@ -1,6 +1,6 @@
 // File quy ước hằng số dùng chung cho toàn bộ dự án VKU Canteen & Dorm
 const APP_CONSTANTS = {
-  API_BASE_URL: 'http://localhost:5000/api',
+  API_BASE_URL: '/api',
 
   // Key lưu trong localStorage sau khi đăng nhập
   STORAGE_KEYS: {

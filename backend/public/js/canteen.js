@@ -26,8 +26,27 @@ const objectId = (value) => {
   return String(value || '');
 };
 
-const getToken = () =>
-  localStorage.getItem(APP_CONSTANTS.STORAGE_KEYS.TOKEN);
+const getToken = () => {
+  const key = APP_CONSTANTS.STORAGE_KEYS.TOKEN;
+  const tok = sessionStorage.getItem(key) || localStorage.getItem(key) || '';
+  if (tok && !sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, tok);
+  }
+  return tok;
+};
+
+const getCurrentUser = () => {
+  const key = APP_CONSTANTS.STORAGE_KEYS.USER;
+  const raw = sessionStorage.getItem(key) || localStorage.getItem(key) || '';
+  if (raw && !sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, raw);
+  }
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+};
 
 // 1. DISPLAY NOTIFICATIONS
 function notify(message, type = 'success') {
@@ -91,17 +110,28 @@ async function loadCanteens() {
   placeholder.textContent = '-- Select Canteen --';
   select.appendChild(placeholder);
 
-  for (const canteen of result.data || []) {
+  const canteenList = result.data || [];
+  for (const canteen of canteenList) {
     const option = document.createElement('option');
     option.value = canteen._id;
     option.textContent = canteen.name;
     select.appendChild(option);
   }
 
-  const saved = localStorage.getItem('selectedCanteenId');
+  const currentUser = getCurrentUser();
+  const currentUserId = objectId(currentUser);
+  const ownedCanteen = currentUserId
+    ? canteenList.find((c) => objectId(c.owner) === currentUserId)
+    : null;
 
-  if ([...select.options].some(o => o.value === saved)) {
+  const saved =
+    sessionStorage.getItem('selectedCanteenId') ||
+    localStorage.getItem('selectedCanteenId');
+
+  if (saved && [...select.options].some(o => o.value === saved)) {
     select.value = saved;
+  } else if (ownedCanteen) {
+    select.value = ownedCanteen._id;
   } else if (select.options.length === 2) {
     select.selectedIndex = 1;
   }
@@ -522,14 +552,26 @@ function isOrderForCurrentCanteen(payload) {
   return eventCanteenId === canteenId;
 }
 
+let lastNotifiedOrderKey = '';
+let lastNotifiedOrderTime = 0;
+
 // 17. PROCESS REAL-TIME NEW ORDERS
 async function handleNewOrder(payload) {
   // Ignore events from other canteens
   if (!isOrderForCurrentCanteen(payload)) return;
 
+  const orderObj = payload.order || payload.data || payload;
+  const incomingId = objectId(orderObj._id || payload.orderId);
+  const now = Date.now();
+  if (incomingId && incomingId === lastNotifiedOrderKey && now - lastNotifiedOrderTime < 1500) {
+    return;
+  }
+  lastNotifiedOrderKey = incomingId;
+  lastNotifiedOrderTime = now;
+
   try {
     await loadOrders();
-    notify('A new order has arrived!', 'info');
+    notify('🔔 A new dorm order has arrived!', 'info');
   } catch (error) {
     console.error('Real-time order error:', error);
   }
@@ -709,6 +751,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       canteenId = selectedId;
 
+      sessionStorage.setItem(
+        'selectedCanteenId',
+        selectedId
+      );
       localStorage.setItem(
         'selectedCanteenId',
         selectedId

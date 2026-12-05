@@ -80,7 +80,13 @@ function getUserKey() {
 
 function getToken() {
   const tokenKey = getTokenKey();
-  return localStorage.getItem(tokenKey) || localStorage.getItem('token') || '';
+  return (
+    sessionStorage.getItem(tokenKey) ||
+    sessionStorage.getItem('token') ||
+    localStorage.getItem(tokenKey) ||
+    localStorage.getItem('token') ||
+    ''
+  );
 }
 
 /**
@@ -95,8 +101,14 @@ function getAuthStatus() {
   }
 
   const userKey = getUserKey();
+  let userRaw = '';
   try {
-    const userRaw = localStorage.getItem(userKey) || localStorage.getItem('user');
+    userRaw =
+      sessionStorage.getItem(userKey) ||
+      sessionStorage.getItem('user') ||
+      localStorage.getItem(userKey) ||
+      localStorage.getItem('user') ||
+      '';
     currentUser = userRaw ? JSON.parse(userRaw) : null;
   } catch (err) {
     currentUser = null;
@@ -104,6 +116,16 @@ function getAuthStatus() {
 
   if (!currentUser) {
     return 'unauthenticated';
+  }
+
+  // Snapshot into sessionStorage so this tab keeps its own account during multi-tab demo
+  if (!sessionStorage.getItem(tokenKey)) {
+    sessionStorage.setItem(tokenKey, token);
+    sessionStorage.setItem('token', token);
+  }
+  if (userRaw && !sessionStorage.getItem(userKey)) {
+    sessionStorage.setItem(userKey, userRaw);
+    sessionStorage.setItem('user', userRaw);
   }
 
   if (currentUser.role && currentUser.role !== 'student') {
@@ -158,10 +180,10 @@ function handleSignOut() {
     studentSocket = null;
   }
 
-  localStorage.removeItem(getTokenKey());
-  localStorage.removeItem('token');
-  localStorage.removeItem(getUserKey());
-  localStorage.removeItem('user');
+  [getTokenKey(), 'token', 'vku_token', getUserKey(), 'user', 'vku_user'].forEach((k) => {
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(k);
+  });
 
   currentUser = null;
   cart = [];
@@ -187,10 +209,10 @@ function handleUnauthorized() {
     studentSocket = null;
   }
 
-  localStorage.removeItem(getTokenKey());
-  localStorage.removeItem('token');
-  localStorage.removeItem(getUserKey());
-  localStorage.removeItem('user');
+  [getTokenKey(), 'token', 'vku_token', getUserKey(), 'user', 'vku_user'].forEach((k) => {
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(k);
+  });
 
   currentUser = null;
   cart = [];
@@ -424,6 +446,9 @@ function initSocket() {
 
   studentSocket.on('disconnect', (reason) => {
     console.warn('⚠️ [Socket.io] Real-time connection lost:', reason);
+    if (reason !== 'io client disconnect') {
+      showToast('Real-time connection lost.', 'warning');
+    }
   });
 
   studentSocket.on('connect_error', (error) => {
@@ -433,14 +458,25 @@ function initSocket() {
   listenOrderEvents(studentSocket);
 }
 
+let lastStatusEventKey = '';
+let lastStatusEventAt = 0;
+
 function listenOrderEvents(socket) {
   if (!socket) return;
 
-  socket.on('order_status_changed', (payload) => {
+  const handleOrderStatusPayload = (payload) => {
     console.log('🔔 [Socket.io] Received order status update:', payload);
     if (!payload || !payload.orderId) return;
 
     const { orderId, status, message } = payload;
+    const dedupeKey = `${orderId}:${status || ''}`;
+    const now = Date.now();
+    if (dedupeKey === lastStatusEventKey && now - lastStatusEventAt < 1500) {
+      return;
+    }
+    lastStatusEventKey = dedupeKey;
+    lastStatusEventAt = now;
+
     const statusInfo = getStatusInfo(status);
 
     const row = document.getElementById(`order-row-${orderId}`) ||
@@ -465,8 +501,12 @@ function listenOrderEvents(socket) {
       loadMyOrders();
     }
 
-    const shortId = orderId ? orderId.slice(-6).toUpperCase() : '';
-    const toastMsg = message || `Order #${shortId} status updated to: ${statusInfo.label}.`;
+    const shortId = orderId ? String(orderId).slice(-6).toUpperCase() : '';
+    const toastMsg = message
+      ? translateBackendMessage(message)
+      : (status === 'Hoàn thành'
+          ? `Order #${shortId} has been delivered successfully!`
+          : `Order #${shortId} status updated to: ${statusInfo.label}.`);
 
     let toastType = 'info';
     if (status === 'Hoàn thành') {
@@ -478,6 +518,37 @@ function listenOrderEvents(socket) {
     }
 
     showToast(toastMsg, toastType);
+  };
+
+  // Lắng nghe cả sự kiện chuẩn trong constants.js ('order_status_updated') lẫn tên sự kiện legacy ('order_status_changed')
+  const updatedEventName = (typeof APP_CONSTANTS !== 'undefined' && APP_CONSTANTS.SOCKET_EVENTS?.ORDER_STATUS_UPDATED)
+    ? APP_CONSTANTS.SOCKET_EVENTS.ORDER_STATUS_UPDATED
+    : 'order_status_updated';
+
+  socket.on(updatedEventName, handleOrderStatusPayload);
+  if (updatedEventName !== 'order_status_changed') {
+    socket.on('order_status_changed', handleOrderStatusPayload);
+  }
+
+  // Tự động cập nhật thực đơn & trạng thái đóng/mở quán theo thời gian thực
+  socket.on('food:availability_change', (data) => {
+    if (data && (!data.canteenId || data.canteenId === currentCanteenId)) {
+      const categoryId = document.getElementById('categorySelect')?.value || '';
+      loadFoods(currentCanteenId, categoryId);
+    }
+  });
+
+  socket.on('canteen:status_change', (data) => {
+    if (!data || !data.canteenId) return;
+    const found = canteensList.find((c) => c._id === data.canteenId);
+    if (found) {
+      found.isOpen = Boolean(data.isOpen);
+      if (currentCanteenId === data.canteenId) {
+        handleCanteenChange(currentCanteenId);
+      } else {
+        updateCartUI();
+      }
+    }
   });
 }
 

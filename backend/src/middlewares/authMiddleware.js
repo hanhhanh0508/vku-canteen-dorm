@@ -18,6 +18,9 @@ const protect = async (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ success: false, message: 'Tài khoản không tồn tại!' });
     }
+    if (req.user.status === 'locked') {
+      return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị khóa!' });
+    }
 
     next();
   } catch (error) {

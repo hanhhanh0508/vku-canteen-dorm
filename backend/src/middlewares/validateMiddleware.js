@@ -1,7 +1,7 @@
 // src/middlewares/validateMiddleware.js
 
 const isValidEmail = (email) => {
-  const re = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/;
+  const re = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,})+$/;
   return re.test(String(email).toLowerCase());
 };
 
