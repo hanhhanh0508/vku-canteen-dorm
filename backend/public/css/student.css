@@ -572,3 +572,151 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     font-size: 1.2rem;
   }
 }
+
+/* ==========================================
+   VK-STD: Canteen Status, Cancel Order & Mobile
+   ========================================== */
+.vk-std-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.22rem 0.65rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+  line-height: 1.3;
+  border: 1px solid transparent;
+}
+
+.vk-std-status-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.vk-std-status-open {
+  background-color: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+.vk-std-status-open::before {
+  background-color: var(--vk-success);
+}
+
+.vk-std-status-closed {
+  background-color: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.vk-std-status-closed::before {
+  background-color: var(--vk-danger);
+}
+
+.vk-std-status-neutral {
+  background-color: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+.vk-std-status-neutral::before {
+  background-color: #64748b;
+}
+
+.vk-std-closed-notice {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: var(--vk-radius-sm);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.825rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.vk-std-order-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.vk-std-cancel-btn {
+  background-color: var(--vk-danger);
+  border: 1px solid var(--vk-danger);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.825rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--vk-radius-sm);
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.vk-std-cancel-btn:hover:not(:disabled) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.vk-std-cancel-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.vk-std-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+@media (max-width: 575.98px) {
+  .vk-header .container {
+    gap: 0.5rem;
+  }
+
+  .vk-header .navbar-brand {
+    font-size: 1rem;
+  }
+
+  .portal-tag {
+    display: none;
+  }
+
+  .vk-std-order-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .vk-std-order-actions .btn,
+  .vk-std-cancel-btn {
+    min-height: 38px;
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .table-order-history th,
+  .table-order-history td {
+    padding: 0.65rem 0.55rem;
+    font-size: 0.825rem;
+  }
+
+  .vk-std-modal-footer {
+    flex-direction: column-reverse;
+  }
+
+  .vk-std-modal-footer .btn {
+    width: 100%;
+    min-height: 40px;
+  }
+}

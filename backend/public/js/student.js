@@ -19,6 +19,20 @@ let cart = []; // [{ foodId, name, price, image, quantity, canteenId }]
 let studentSocket = null; // Socket.io Client instance
 let authSessionEpoch = 0; // Epoch counter to prevent race conditions from in-flight requests
 let isSubmittingOrder = false; // Submission flag to prevent duplicate order placements
+let pendingCancelOrderId = ''; // Order ID queued in confirmation modal
+let isCancellingOrder = false; // Submission flag to prevent duplicate cancellations
+
+const PENDING_STATUS = (typeof APP_CONSTANTS !== 'undefined' && APP_CONSTANTS.ORDER_STATUS?.PENDING)
+  ? APP_CONSTANTS.ORDER_STATUS.PENDING
+  : 'Chờ xác nhận';
+
+const CANCELLED_STATUS = (typeof APP_CONSTANTS !== 'undefined' && APP_CONSTANTS.ORDER_STATUS?.CANCELLED)
+  ? APP_CONSTANTS.ORDER_STATUS.CANCELLED
+  : 'Đã hủy';
+
+const ORDER_STATUS_UPDATED_EVENT = (typeof APP_CONSTANTS !== 'undefined' && APP_CONSTANTS.SOCKET_EVENTS?.ORDER_STATUS_UPDATED)
+  ? APP_CONSTANTS.SOCKET_EVENTS.ORDER_STATUS_UPDATED
+  : 'order_status_updated';
 
 // Fixed Badge and English Display mapping based on project Design Tokens
 const ORDER_STATUS_MAP = Object.freeze({
@@ -50,12 +64,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const authStatus = getAuthStatus();
   updateAuthUI(authStatus);
 
-  // 3. Always load public canteen data
+  // 3. Always load public canteen data & connect public socket listeners
   loadCanteens();
+  initSocket();
 
-  // 4. If authenticated student, connect socket and load protected orders
+  // 4. If authenticated student, load protected orders
   if (authStatus === 'student') {
-    initSocket();
     loadMyOrders();
   } else {
     renderGuestOrdersState();
@@ -87,6 +101,23 @@ function getToken() {
     localStorage.getItem('token') ||
     ''
   );
+}
+
+function clearStoredSession() {
+  const tokenKey = getTokenKey();
+  const userKey = getUserKey();
+  [localStorage, sessionStorage].forEach((storage) => {
+    try {
+      storage.removeItem(tokenKey);
+      storage.removeItem('token');
+      storage.removeItem('vku_token');
+      storage.removeItem(userKey);
+      storage.removeItem('user');
+      storage.removeItem('vku_user');
+    } catch (err) {
+      // Ignore storage errors in restricted environments
+    }
+  });
 }
 
 /**
@@ -181,15 +212,13 @@ function handleSignOut() {
     studentSocket = null;
   }
 
-  [getTokenKey(), 'token', 'vku_token', getUserKey(), 'user', 'vku_user'].forEach((k) => {
-    sessionStorage.removeItem(k);
-    localStorage.removeItem(k);
-  });
+  clearStoredSession();
 
   currentUser = null;
   cart = [];
   allFoods = [];
 
+  closeCancelConfirmModal();
   closeOrderDetailModal();
   updateAuthUI('unauthenticated');
   updateCartUI();
@@ -210,15 +239,13 @@ function handleUnauthorized() {
     studentSocket = null;
   }
 
-  [getTokenKey(), 'token', 'vku_token', getUserKey(), 'user', 'vku_user'].forEach((k) => {
-    sessionStorage.removeItem(k);
-    localStorage.removeItem(k);
-  });
+  clearStoredSession();
 
   currentUser = null;
   cart = [];
   allFoods = [];
 
+  closeCancelConfirmModal();
   closeOrderDetailModal();
   updateAuthUI('unauthenticated');
   updateCartUI();
@@ -424,12 +451,10 @@ function initSocket() {
   }
 
   const token = getToken();
-  if (!token) return;
+  const authStatus = getAuthStatus();
 
   studentSocket = io({
-    auth: {
-      token
-    },
+    auth: token ? { token } : {},
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionAttempts: 10
@@ -439,7 +464,7 @@ function initSocket() {
 
   studentSocket.on('connect', () => {
     console.log('⚡ [Socket.io] Student connected:', studentSocket.id);
-    if (studentId) {
+    if (authStatus === 'student' && studentId) {
       studentSocket.emit('join_student_room', studentId);
       console.log(`🎓 [Socket.io] Joined room: student_${studentId}`);
     }
@@ -462,94 +487,121 @@ function initSocket() {
 let lastStatusEventKey = '';
 let lastStatusEventAt = 0;
 
+function updateOrderRowUI(orderId, status) {
+  const safeOrderId = String(orderId || '');
+  const statusInfo = getStatusInfo(status);
+  const row = document.getElementById(`order-row-${safeOrderId}`) ||
+    Array.from(document.querySelectorAll('#myOrdersTableBody tr[data-order-id]'))
+      .find(tr => tr.dataset.orderId === safeOrderId);
+
+  if (row) {
+    const statusCell = row.querySelector('.order-status-cell');
+    if (statusCell && status) {
+      statusCell.innerHTML = `<span class="${statusInfo.badgeClass}">${escapeHtml(statusInfo.label)}</span>`;
+    }
+    if (status !== PENDING_STATUS) {
+      const cancelBtn = row.querySelector('[data-action="cancel-order"]');
+      if (cancelBtn) {
+        cancelBtn.remove();
+      }
+    }
+  }
+
+  const detailShortEl = document.getElementById('detailOrderIdShort');
+  if (detailShortEl && detailShortEl.dataset.fullId === safeOrderId) {
+    const detailBadge = document.getElementById('detailStatusBadge');
+    if (detailBadge && status) {
+      detailBadge.innerHTML = `<span class="${statusInfo.badgeClass} fs-6">${escapeHtml(statusInfo.label)}</span>`;
+    }
+    const modalCancelBtn = document.getElementById('modalCancelOrderBtn');
+    if (modalCancelBtn && status !== PENDING_STATUS) {
+      modalCancelBtn.classList.add('d-none');
+      modalCancelBtn.dataset.orderId = '';
+    }
+  }
+
+  return Boolean(row);
+}
+
+function handleOrderStatusSocketEvent(payload) {
+  console.log('🔔 [Socket.io] Received order status update:', payload);
+  if (!payload || !payload.orderId) return;
+
+  const { orderId, status, message } = payload;
+  const dedupeKey = `${orderId}:${status || ''}`;
+  const now = Date.now();
+  if (dedupeKey === lastStatusEventKey && now - lastStatusEventAt < 1500) {
+    return;
+  }
+  lastStatusEventKey = dedupeKey;
+  lastStatusEventAt = now;
+
+  const statusInfo = getStatusInfo(status);
+
+  const rowFound = updateOrderRowUI(orderId, status);
+  if (!rowFound) {
+    loadMyOrders();
+  }
+
+  const shortId = String(orderId).slice(-6).toUpperCase();
+  const toastMsg = message
+    ? translateBackendMessage(message)
+    : (status === 'Hoàn thành'
+        ? `Order #${shortId} has been delivered successfully!`
+        : `Order #${shortId} status updated to: ${statusInfo.label}.`);
+
+  let toastType = 'info';
+  if (status === 'Hoàn thành') {
+    toastType = 'success';
+  } else if (status === CANCELLED_STATUS) {
+    toastType = 'danger';
+  } else if (status === PENDING_STATUS || status === 'Đang chế biến') {
+    toastType = 'warning';
+  }
+
+  showToast(toastMsg, toastType);
+}
+
 function listenOrderEvents(socket) {
   if (!socket) return;
 
-  const handleOrderStatusPayload = (payload) => {
-    console.log('🔔 [Socket.io] Received order status update:', payload);
-    if (!payload || !payload.orderId) return;
-
-    const { orderId, status, message } = payload;
-    const dedupeKey = `${orderId}:${status || ''}`;
-    const now = Date.now();
-    if (dedupeKey === lastStatusEventKey && now - lastStatusEventAt < 1500) {
-      return;
-    }
-    lastStatusEventKey = dedupeKey;
-    lastStatusEventAt = now;
-
-    const statusInfo = getStatusInfo(status);
-
-    const row = document.getElementById(`order-row-${orderId}`) ||
-      document.querySelector(`[data-order-id="${orderId}"]`);
-
-    if (row) {
-      const statusCell = row.querySelector('.order-status-cell');
-      if (statusCell && status) {
-        statusCell.innerHTML = `<span class="${statusInfo.badgeClass}">${escapeHtml(statusInfo.label)}</span>`;
-      }
-
-      // Preserve original 'Placed at' time (do NOT overwrite with status update timestamp)
-
-      const detailShortEl = document.getElementById('detailOrderIdShort');
-      if (detailShortEl && detailShortEl.dataset.fullId === orderId) {
-        const detailBadge = document.getElementById('detailStatusBadge');
-        if (detailBadge && status) {
-          detailBadge.innerHTML = `<span class="${statusInfo.badgeClass} fs-6">${escapeHtml(statusInfo.label)}</span>`;
-        }
-      }
-    } else {
-      loadMyOrders();
-    }
-
-    const shortId = orderId ? String(orderId).slice(-6).toUpperCase() : '';
-    const toastMsg = message
-      ? translateBackendMessage(message)
-      : (status === 'Hoàn thành'
-          ? `Order #${shortId} has been delivered successfully!`
-          : `Order #${shortId} status updated to: ${statusInfo.label}.`);
-
-    let toastType = 'info';
-    if (status === 'Hoàn thành') {
-      toastType = 'success';
-    } else if (status === 'Đã hủy') {
-      toastType = 'danger';
-    } else if (status === 'Chờ xác nhận' || status === 'Đang chế biến') {
-      toastType = 'warning';
-    }
-
-    showToast(toastMsg, toastType);
-  };
-
-  // Lắng nghe cả sự kiện chuẩn trong constants.js ('order_status_updated') lẫn tên sự kiện legacy ('order_status_changed')
-  const updatedEventName = (typeof APP_CONSTANTS !== 'undefined' && APP_CONSTANTS.SOCKET_EVENTS?.ORDER_STATUS_UPDATED)
-    ? APP_CONSTANTS.SOCKET_EVENTS.ORDER_STATUS_UPDATED
-    : 'order_status_updated';
-
-  socket.on(updatedEventName, handleOrderStatusPayload);
-  if (updatedEventName !== 'order_status_changed') {
-    socket.on('order_status_changed', handleOrderStatusPayload);
+  socket.on(ORDER_STATUS_UPDATED_EVENT, handleOrderStatusSocketEvent);
+  if (ORDER_STATUS_UPDATED_EVENT !== 'order_status_changed') {
+    socket.on('order_status_changed', handleOrderStatusSocketEvent);
   }
 
-  // Tự động cập nhật thực đơn & trạng thái đóng/mở quán theo thời gian thực
+  // Real-time food availability updates
   socket.on('food:availability_change', (data) => {
-    if (data && (!data.canteenId || data.canteenId === currentCanteenId)) {
+    if (data && (!data.canteenId || String(data.canteenId) === String(currentCanteenId))) {
       const categoryId = document.getElementById('categorySelect')?.value || '';
       loadFoods(currentCanteenId, categoryId);
     }
   });
 
-  socket.on('canteen:status_change', (data) => {
-    if (!data || !data.canteenId) return;
-    const found = canteensList.find((c) => c._id === data.canteenId);
-    if (found) {
-      found.isOpen = Boolean(data.isOpen);
-      if (currentCanteenId === data.canteenId) {
-        handleCanteenChange(currentCanteenId);
-      } else {
-        updateCartUI();
-      }
+  // Real-time canteen open/close status updates
+  socket.on('canteen:status_change', (payload) => {
+    if (!payload || !payload.canteenId) return;
+
+    const targetCanteen = canteensList.find(c => String(c._id) === String(payload.canteenId));
+    if (!targetCanteen) return;
+
+    targetCanteen.isOpen = Boolean(payload.isOpen);
+    updateCanteenSelectOptionLabel(targetCanteen);
+
+    if (String(currentCanteenId) === String(targetCanteen._id)) {
+      updateCanteenStatusUI(targetCanteen);
+      filterFoodsLocally();
     }
+
+    updateCartUI();
+
+    const canteenName = targetCanteen.name || 'Căn tin';
+    showToast(
+      targetCanteen.isOpen
+        ? `${canteenName} đã mở cửa trở lại.`
+        : `${canteenName} hiện đã tạm đóng cửa.`,
+      targetCanteen.isOpen ? 'success' : 'warning'
+    );
   });
 }
 
@@ -607,17 +659,104 @@ function setupEventListeners() {
       await loadMyOrders(true);
     });
   }
+
+  // Event delegation for order table actions (XSS-safe)
+  const ordersTbody = document.getElementById('myOrdersTableBody');
+  if (ordersTbody) {
+    ordersTbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action][data-order-id]');
+      if (!btn) return;
+      const { action, orderId } = btn.dataset;
+      if (!orderId) return;
+
+      if (action === 'view-order') {
+        viewOrderDetail(orderId);
+      } else if (action === 'cancel-order') {
+        openCancelOrderConfirm(orderId);
+      }
+    });
+  }
+
+  // Modal cancel button inside Order Detail Modal
+  const modalCancelOrderBtn = document.getElementById('modalCancelOrderBtn');
+  if (modalCancelOrderBtn) {
+    modalCancelOrderBtn.addEventListener('click', () => {
+      const orderId = modalCancelOrderBtn.dataset.orderId;
+      if (orderId) {
+        openCancelOrderConfirm(orderId);
+      }
+    });
+  }
+
+  // Confirm cancel button inside Confirmation Modal
+  const confirmCancelOrderBtn = document.getElementById('confirmCancelOrderBtn');
+  if (confirmCancelOrderBtn) {
+    confirmCancelOrderBtn.addEventListener('click', confirmCancelOrder);
+  }
 }
 
-function handleCanteenChange(canteenId) {
+function updateCanteenSelectOptionLabel(canteen) {
+  const canteenSelect = document.getElementById('canteenSelect');
+  if (!canteenSelect || !canteen) return;
+  const option = Array.from(canteenSelect.options).find(opt => opt.value === String(canteen._id));
+  if (option) {
+    const closedTag = (canteen.isOpen === false) ? ' (Tạm đóng)' : '';
+    option.textContent = `${canteen.name} - ${canteen.location || 'VKU'}${closedTag}`;
+  }
+}
+
+function updateCanteenStatusUI(selected) {
   const statusAlert = document.getElementById('canteenStatusAlert');
-  const selected = canteensList.find(c => c._id === canteenId);
+  const openBadge = document.getElementById('canteenOpenBadge');
+
+  if (openBadge) {
+    if (!selected) {
+      openBadge.className = 'vk-std-status-pill vk-std-status-neutral';
+      openBadge.textContent = 'Chưa chọn quán';
+    } else if (selected.isOpen === false) {
+      openBadge.className = 'vk-std-status-pill vk-std-status-closed';
+      openBadge.textContent = 'Tạm đóng cửa';
+    } else {
+      openBadge.className = 'vk-std-status-pill vk-std-status-open';
+      openBadge.textContent = 'Đang mở cửa';
+    }
+  }
 
   if (selected && selected.isOpen === false) {
     if (statusAlert) statusAlert.classList.remove('d-none');
   } else {
     if (statusAlert) statusAlert.classList.add('d-none');
   }
+
+  syncPlaceOrderClosedState();
+}
+
+function syncPlaceOrderClosedState() {
+  const placeOrderBtn = document.getElementById('placeOrderBtn');
+  const closedNotice = document.getElementById('closedOrderNotice');
+  const targetCanteenId = getCartCanteenId() || currentCanteenId;
+  const targetCanteen = targetCanteenId ? canteensList.find(c => String(c._id) === String(targetCanteenId)) : null;
+  const isClosed = targetCanteen ? (targetCanteen.isOpen === false) : false;
+
+  if (closedNotice) {
+    closedNotice.classList.toggle('d-none', !isClosed);
+  }
+
+  if (placeOrderBtn) {
+    if (isClosed) {
+      placeOrderBtn.disabled = true;
+      placeOrderBtn.title = 'Căn tin hiện đang tạm đóng cửa, không thể đặt hàng';
+      placeOrderBtn.setAttribute('aria-disabled', 'true');
+    } else {
+      placeOrderBtn.removeAttribute('title');
+      placeOrderBtn.setAttribute('aria-disabled', String(placeOrderBtn.disabled));
+    }
+  }
+}
+
+function handleCanteenChange(canteenId) {
+  const selected = canteensList.find(c => c._id === canteenId);
+  updateCanteenStatusUI(selected);
 
   if (canteenId) {
     loadCategories(canteenId);
@@ -655,14 +794,15 @@ async function loadCanteens() {
       canteenSelect.innerHTML = '<option value="">-- No canteens available --</option>';
       currentCanteenId = '';
       canteensList = [];
+      updateCanteenStatusUI(null);
       renderFoodList([]);
       return;
     }
 
     canteensList = data.data;
     canteenSelect.innerHTML = canteensList.map(c => {
-      const closedTag = (c.isOpen === false) ? ' (Closed)' : '';
-      return `<option value="${c._id}">${escapeHtml(c.name)} - ${escapeHtml(c.location || 'VKU')}${closedTag}</option>`;
+      const closedTag = (c.isOpen === false) ? ' (Tạm đóng)' : '';
+      return `<option value="${escapeHtml(c._id)}">${escapeHtml(c.name)} - ${escapeHtml(c.location || 'VKU')}${closedTag}</option>`;
     }).join('');
 
     const defaultCanteen = canteensList.find(c => c.isOpen !== false) || canteensList[0];
@@ -675,6 +815,8 @@ async function loadCanteens() {
     console.error('loadCanteens error:', error);
     canteenSelect.innerHTML = '<option value="">-- Failed to load canteens --</option>';
     currentCanteenId = '';
+    canteensList = [];
+    updateCanteenStatusUI(null);
     renderFoodList([]);
   }
 }
@@ -1051,6 +1193,7 @@ function updateCartUI() {
       </div>
     `;
     if (placeOrderBtn) placeOrderBtn.disabled = true;
+    syncPlaceOrderClosedState();
     return;
   }
 
@@ -1058,6 +1201,7 @@ function updateCartUI() {
   if (placeOrderBtn) {
     placeOrderBtn.disabled = isSubmittingOrder || (authStatus !== 'student') || isCartCanteenClosed;
   }
+  syncPlaceOrderClosedState();
 
   cartList.innerHTML = cart.map(item => `
     <div class="cart-item-row" data-cart-food="${item.foodId}">
@@ -1300,18 +1444,27 @@ function renderOrdersTable(orders) {
       : '--';
 
     const statusInfo = getStatusInfo(order.status);
+    const safeOrderId = escapeHtml(order._id || '');
+    const canCancel = order.status === PENDING_STATUS;
 
     return `
-      <tr id="order-row-${order._id}" data-order-id="${order._id}">
-        <td><strong class="text-primary">#${shortId}</strong></td>
+      <tr id="order-row-${safeOrderId}" data-order-id="${safeOrderId}">
+        <td><strong class="text-primary">#${escapeHtml(shortId)}</strong></td>
         <td>${escapeHtml(canteenName)}</td>
         <td class="fw-bold">${total}</td>
-        <td class="small text-muted order-time">${createdAt}</td>
+        <td class="small text-muted order-time">${escapeHtml(createdAt)}</td>
         <td class="order-status-cell"><span class="${statusInfo.badgeClass}">${escapeHtml(statusInfo.label)}</span></td>
         <td class="text-center">
-          <button type="button" class="btn btn-sm vk-btn-outline" onclick="viewOrderDetail('${order._id}')">
-            View details
-          </button>
+          <div class="vk-std-order-actions">
+            <button type="button" class="btn btn-sm vk-btn-outline" data-action="view-order" data-order-id="${safeOrderId}">
+              View details
+            </button>
+            ${canCancel ? `
+              <button type="button" class="btn btn-sm vk-std-cancel-btn" data-action="cancel-order" data-order-id="${safeOrderId}">
+                Hủy đơn hàng
+              </button>
+            ` : ''}
+          </div>
         </td>
       </tr>
     `;
@@ -1415,9 +1568,175 @@ function populateOrderDetailModal(order) {
     }).join('');
   }
 
+  const modalCancelBtn = document.getElementById('modalCancelOrderBtn');
+  if (modalCancelBtn) {
+    if (order.status === PENDING_STATUS && order._id) {
+      modalCancelBtn.classList.remove('d-none');
+      modalCancelBtn.dataset.orderId = String(order._id);
+      modalCancelBtn.disabled = false;
+      modalCancelBtn.textContent = 'Hủy đơn hàng';
+    } else {
+      modalCancelBtn.classList.add('d-none');
+      modalCancelBtn.dataset.orderId = '';
+    }
+  }
+
   const modalEl = document.getElementById('orderDetailModal');
   if (modalEl) {
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     modal.show();
+  }
+}
+
+// ==========================================
+// 11. CANCEL ORDER FLOW (STUDENT)
+// ==========================================
+
+function closeCancelConfirmModal() {
+  const modalEl = document.getElementById('cancelOrderConfirmModal');
+  if (modalEl && typeof bootstrap !== 'undefined') {
+    const modal = bootstrap.Modal.getInstance(modalEl);
+    if (modal) {
+      modal.hide();
+    }
+  }
+  pendingCancelOrderId = '';
+}
+
+function openCancelOrderConfirm(orderId) {
+  if (!orderId) return;
+
+  const authStatus = getAuthStatus();
+  if (authStatus !== 'student') {
+    showToast('Vui lòng đăng nhập tài khoản sinh viên để hủy đơn hàng.', 'warning');
+    return;
+  }
+
+  pendingCancelOrderId = String(orderId);
+  const shortId = pendingCancelOrderId.slice(-6).toUpperCase();
+  const codeEl = document.getElementById('cancelConfirmOrderCode');
+  if (codeEl) {
+    codeEl.textContent = `#${shortId}`;
+  }
+
+  const modalEl = document.getElementById('cancelOrderConfirmModal');
+  if (modalEl && typeof bootstrap !== 'undefined') {
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    modal.show();
+  } else if (window.confirm(`Bạn có chắc chắn muốn hủy đơn hàng #${shortId} không?`)) {
+    confirmCancelOrder();
+  }
+}
+
+async function confirmCancelOrder() {
+  if (isCancellingOrder || !pendingCancelOrderId) return;
+
+  const orderId = pendingCancelOrderId;
+  const authStatus = getAuthStatus();
+  if (authStatus !== 'student') {
+    closeCancelConfirmModal();
+    showToast('Vui lòng đăng nhập tài khoản sinh viên để hủy đơn hàng.', 'warning');
+    return;
+  }
+
+  const token = getToken();
+  if (!token) {
+    closeCancelConfirmModal();
+    handleUnauthorized();
+    return;
+  }
+
+  const confirmBtn = document.getElementById('confirmCancelOrderBtn');
+  const dismissBtn = document.getElementById('cancelConfirmDismissBtn');
+  isCancellingOrder = true;
+
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Đang hủy...';
+  }
+  if (dismissBtn) {
+    dismissBtn.disabled = true;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      }
+    });
+
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      data = {};
+    }
+
+    if (res.status === 401) {
+      closeCancelConfirmModal();
+      handleUnauthorized();
+      return;
+    }
+
+    if (res.status === 403) {
+      closeCancelConfirmModal();
+      showToast(data.message || 'Bạn không có quyền hủy đơn hàng này.', 'danger');
+      return;
+    }
+
+    if (res.status === 404) {
+      closeCancelConfirmModal();
+      showToast(data.message || 'Không tìm thấy đơn hàng cần hủy.', 'danger');
+      await loadMyOrders();
+      return;
+    }
+
+    // Race condition: canteen confirmed or order already changed status before cancel completed
+    if (res.status === 400 || res.status === 409) {
+      closeCancelConfirmModal();
+      showToast(
+        data.message || 'Không thể hủy đơn vì đơn hàng đã được căn tin xác nhận hoặc cập nhật trạng thái.',
+        'warning'
+      );
+      await loadMyOrders();
+      const detailShortEl = document.getElementById('detailOrderIdShort');
+      if (detailShortEl && detailShortEl.dataset.fullId === orderId) {
+        await viewOrderDetail(orderId);
+      }
+      return;
+    }
+
+    if (!res.ok || !data.success) {
+      closeCancelConfirmModal();
+      showToast(data.message || 'Không thể hủy đơn hàng. Vui lòng thử lại.', 'danger');
+      return;
+    }
+
+    closeCancelConfirmModal();
+    updateOrderRowUI(orderId, data.order?.status || CANCELLED_STATUS);
+
+    const detailShortEl = document.getElementById('detailOrderIdShort');
+    if (detailShortEl && detailShortEl.dataset.fullId === orderId) {
+      closeOrderDetailModal();
+    }
+
+    showToast(data.message || 'Hủy đơn hàng thành công!', 'success');
+    await loadMyOrders();
+
+  } catch (error) {
+    console.error('confirmCancelOrder error:', error);
+    closeCancelConfirmModal();
+    showToast('Không thể kết nối đến máy chủ khi hủy đơn hàng.', 'danger');
+  } finally {
+    isCancellingOrder = false;
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Xác nhận hủy đơn';
+    }
+    if (dismissBtn) {
+      dismissBtn.disabled = false;
+    }
   }
 }
