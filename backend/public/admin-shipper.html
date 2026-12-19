@@ -63,11 +63,44 @@
       width: 46px; height: 46px; border-radius: 12px;
       display: grid; place-items: center; font-size: 1.35rem;
       background: var(--brand-soft);
+      flex-shrink: 0;
     }
     .stat-icon.amber { background: #fdf1db; }
     .stat-icon.red { background: #fde8e8; }
-    .stat-value { font-size: 1.6rem; font-weight: 700; line-height: 1; }
-    .stat-label { font-size: .82rem; color: var(--muted); margin-top: .25rem; }
+    .stat-icon.blue { background: #e0eefc; }
+    .stat-value { font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
+    .stat-label { font-size: .82rem; color: var(--muted); margin-top: .2rem; }
+    .stat-sub { font-size: .75rem; color: var(--muted); margin-top: .15rem; }
+
+    /* Cloud health bar */
+    .health-bar {
+      background: #fff; border: 1px solid var(--line);
+      border-radius: var(--radius); padding: .85rem 1.15rem;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem;
+    }
+    .health-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .health-chip {
+      display: inline-flex; align-items: center; gap: .4rem;
+      background: #f8faf9; border: 1px solid var(--line);
+      border-radius: 999px; padding: .28rem .75rem;
+      font-size: .78rem; font-weight: 600;
+    }
+    .health-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+    .health-dot.ok { background: #1c7a43; }
+    .health-dot.warn { background: #d97706; }
+    .health-dot.err { background: #b3261e; }
+
+    /* Filter pills */
+    .filter-group { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .filter-btn {
+      border: 1px solid var(--line); background: #f8faf9; color: var(--muted);
+      border-radius: 999px; padding: .32rem .8rem; font-size: .8rem; font-weight: 600;
+      cursor: pointer; transition: all .15s ease;
+    }
+    .filter-btn:hover { border-color: var(--brand); color: var(--brand); }
+    .filter-btn.active {
+      background: var(--brand); border-color: var(--brand); color: #fff;
+    }
 
     /* Tabs */
     .nav-tabs { border-bottom: 1px solid var(--line); gap: .25rem; }
@@ -88,7 +121,7 @@
     }
     .panel-head {
       padding: 1rem 1.25rem; border-bottom: 1px solid var(--line);
-      display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;
     }
     .panel-head h5 { margin: 0; font-weight: 700; font-size: 1.05rem; }
     .panel-head small { color: var(--muted); }
@@ -118,7 +151,7 @@
       font-size: .78rem; font-weight: 600; white-space: nowrap;
     }
     .pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-    .pill-ready { background: #fdf1db; color: #8a5a07; }
+    .pill-ready, .pill-pending { background: #fdf1db; color: #8a5a07; }
     .pill-delivering { background: #e0eefc; color: #1a5aa6; }
     .pill-done, .pill-active { background: #e1f3e8; color: #1c7a43; }
     .pill-locked, .pill-cancelled { background: #fde8e8; color: #b3261e; }
@@ -204,7 +237,7 @@
       </li>
       <li class="nav-item" id="navAdminTab">
         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAdmin" type="button">
-          🛡️ User management
+          🛡️ Admin Dashboard
         </button>
       </li>
     </ul>
@@ -258,14 +291,118 @@
 
       <!-- ADMIN TAB -->
       <div class="tab-pane fade" id="tabAdmin">
+        <!-- Cloud Observability Health Strip -->
+        <div class="health-bar mb-3">
+          <div class="health-badges">
+            <span class="fw-bold small text-muted me-1">☁️ Cloud Health:</span>
+            <span class="health-chip" id="healthMongoChip">
+              <span class="health-dot" id="healthMongoDot"></span>
+              MongoDB: <span id="healthMongoText">Checking...</span>
+            </span>
+            <span class="health-chip" id="healthRedisChip">
+              <span class="health-dot" id="healthRedisDot"></span>
+              Redis: <span id="healthRedisText">Checking...</span>
+            </span>
+            <span class="health-chip">
+              ⏱️ Uptime: <span id="healthUptimeText">--</span>
+            </span>
+          </div>
+          <button class="btn btn-sm btn-soft" id="btnRefreshHealth" onclick="loadSystemHealth()">🔄 Check /api/status</button>
+        </div>
+
+        <!-- System-wide Order Overview -->
         <div class="row g-3 mb-3">
-          <div class="col-6 col-md-4">
+          <div class="col-6 col-lg-3">
+            <div class="stat-card">
+              <div class="stat-icon">🧾</div>
+              <div>
+                <div class="stat-value" id="statTotalOrders">0</div>
+                <div class="stat-label">Total orders</div>
+                <div class="stat-sub" id="statTodayOrders">Today: 0</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <div class="stat-card">
+              <div class="stat-icon blue">🚚</div>
+              <div>
+                <div class="stat-value" id="statActiveOrders">0</div>
+                <div class="stat-label">Active orders</div>
+                <div class="stat-sub" id="statActiveBreakdown">Pending 0 · Prep 0 · Ready 0 · Deliv 0</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <div class="stat-card">
+              <div class="stat-icon amber">✅</div>
+              <div>
+                <div class="stat-value" id="statCompletedOrders">0</div>
+                <div class="stat-label">Completed orders</div>
+                <div class="stat-sub" id="statCancelledOrders">Cancelled: 0</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <div class="stat-card">
+              <div class="stat-icon">💰</div>
+              <div>
+                <div class="stat-value" id="statTotalRevenue">0đ</div>
+                <div class="stat-label">Completed revenue</div>
+                <div class="stat-sub" id="statTodayRevenue">Today: 0đ</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent System Orders Panel -->
+        <div class="panel mb-4">
+          <div class="panel-head">
+            <div>
+              <h5>System-wide order overview</h5>
+              <small>Live summary of recent orders across all canteens</small>
+            </div>
+            <button class="btn btn-sm btn-soft" id="btnRefreshOverview" onclick="loadAdminOrderOverview()">🔄 Refresh orders</button>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle responsive-table">
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th>Canteen</th>
+                  <th>Student</th>
+                  <th>Dorm address</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="adminOrdersBody">
+                <tr><td colspan="6"><div class="state-box"><span class="emoji">⏳</span>Loading order overview...</div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Account Stats -->
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-3">
             <div class="stat-card">
               <div class="stat-icon">👥</div>
               <div><div class="stat-value" id="statUsers">0</div><div class="stat-label">Total accounts</div></div>
             </div>
           </div>
-          <div class="col-6 col-md-4">
+          <div class="col-6 col-md-3">
+            <div class="stat-card">
+              <div class="stat-icon amber">⏳</div>
+              <div><div class="stat-value" id="statPending">0</div><div class="stat-label">Pending approval</div></div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="stat-card">
+              <div class="stat-icon">🟢</div>
+              <div><div class="stat-value" id="statActiveUsers">0</div><div class="stat-label">Active accounts</div></div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
             <div class="stat-card">
               <div class="stat-icon red">🔒</div>
               <div><div class="stat-value" id="statLocked">0</div><div class="stat-label">Locked accounts</div></div>
@@ -273,13 +410,38 @@
           </div>
         </div>
 
+        <!-- Account Management + Status Filter -->
         <div class="panel">
           <div class="panel-head">
             <div>
               <h5>System accounts</h5>
-              <small>Approve new accounts or lock access</small>
+              <small>Filter by account status, approve new accounts, or lock access</small>
             </div>
-            <button class="btn btn-sm btn-soft" onclick="loadUsers()">🔄 Refresh</button>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <div class="filter-group" id="userStatusFilters" role="group" aria-label="Account status filter">
+                <button type="button" class="filter-btn active" data-status="all" onclick="setUserStatusFilter('all')">
+                  All (<span id="countAllUsers">0</span>)
+                </button>
+                <button type="button" class="filter-btn" data-status="pending" onclick="setUserStatusFilter('pending')">
+                  Pending (<span id="countPendingUsers">0</span>)
+                </button>
+                <button type="button" class="filter-btn" data-status="active" onclick="setUserStatusFilter('active')">
+                  Active (<span id="countActiveUsers">0</span>)
+                </button>
+                <button type="button" class="filter-btn" data-status="locked" onclick="setUserStatusFilter('locked')">
+                  Locked (<span id="countLockedUsers">0</span>)
+                </button>
+              </div>
+              <input
+                type="search"
+                id="userSearchInput"
+                class="form-control form-control-sm"
+                style="width: 190px;"
+                placeholder="Search name or email..."
+                oninput="renderFilteredUsers()"
+              />
+              <button class="btn btn-sm btn-soft" onclick="loadUsers()">🔄 Refresh</button>
+            </div>
           </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle responsive-table">
