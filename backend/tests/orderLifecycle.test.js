@@ -162,9 +162,14 @@ describe('Order Total Calculation & Edge Cases', () => {
       { food: IDS.food1, quantity: 2, price: 25000 },
       { food: IDS.food2, quantity: 3, price: 15000 }
     ]);
-    assert.equal(io.emitted.length, 1);
-    assert.equal(io.emitted[0].room, `canteen_${IDS.canteenA}`);
-    assert.equal(io.emitted[0].event, 'order:new');
+    const newOrderEvent = io.emitted.find(
+      (e) => e.room === `canteen_${IDS.canteenA}` && e.event === 'order:new'
+    );
+    assert.ok(newOrderEvent);
+    assert.equal(
+      io.emitted.some((e) => e.room === `canteen_${IDS.canteenA}` && e.event === 'order_created'),
+      true
+    );
   });
 
   it('handles zero-priced free item when quantity is valid', async () => {
@@ -342,10 +347,15 @@ describe('Order Status Lifecycle & Transitions', () => {
     assert.equal(res.body.success, true);
     assert.equal(mockOrder.status, 'Đã hủy');
     assert.equal(saved, true);
-    assert.equal(io.emitted.length, 1);
-    assert.equal(io.emitted[0].room, `canteen_${IDS.canteenA}`);
-    assert.equal(io.emitted[0].event, 'order:cancelled');
-    assert.equal(io.emitted[0].payload.orderId, IDS.order1);
+    const cancelledEvent = io.emitted.find(
+      (e) => e.room === `canteen_${IDS.canteenA}` && e.event === 'order:cancelled'
+    );
+    assert.ok(cancelledEvent);
+    assert.equal(cancelledEvent.payload.orderId, IDS.order1);
+    assert.equal(
+      io.emitted.some((e) => e.room === `canteen_${IDS.canteenA}` && e.event === 'order_status_updated'),
+      true
+    );
   });
 
   it('blocks student from cancelling order once canteen confirmed or completed (race condition)', async () => {

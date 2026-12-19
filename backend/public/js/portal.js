@@ -1,44 +1,71 @@
 // backend/public/js/portal.js
-const API_BASE = 'http://localhost:5000/api';
+if (typeof window.API_BASE === 'undefined') {
+  window.API_BASE = '/api';
+}
 
-// Bản đồ điều hướng theo từng role
-const ROLE_ROUTES = {
+// Bản đồ điều hướng theo từng role (khớp với enum trong User.js & constants.js)
+const PORTAL_ROLE_ROUTES = {
   student: '/student.html',
+  canteen_owner: '/canteen.html',
   canteen: '/canteen.html',
   admin: '/admin-shipper.html',
   shipper: '/admin-shipper.html'
 };
 
-// Lưu phiên đăng nhập (đồng bộ cả key phổ biến để khớp student.js / canteen.js)
+// Lưu phiên đăng nhập: ưu tiên sessionStorage (cô lập từng tab để chạy Demo 3 tab song song)
+// đồng thời lưu vào localStorage để tương thích các tab mở mới hoặc Postman/test.
 function saveSession(token, user) {
+  const rawUser = JSON.stringify(user);
+  sessionStorage.setItem('token', token);
+  sessionStorage.setItem('vku_token', token);
+  sessionStorage.setItem('user', rawUser);
+  sessionStorage.setItem('vku_user', rawUser);
+
   localStorage.setItem('token', token);
   localStorage.setItem('vku_token', token);
-  localStorage.setItem('user', JSON.stringify(user));
-  localStorage.setItem('vku_user', JSON.stringify(user));
+  localStorage.setItem('user', rawUser);
+  localStorage.setItem('vku_user', rawUser);
 }
 
 function getSession() {
-  const token = localStorage.getItem('token') || localStorage.getItem('vku_token');
-  const rawUser = localStorage.getItem('user') || localStorage.getItem('vku_user');
+  const token =
+    sessionStorage.getItem('token') ||
+    sessionStorage.getItem('vku_token') ||
+    localStorage.getItem('token') ||
+    localStorage.getItem('vku_token');
+  const rawUser =
+    sessionStorage.getItem('user') ||
+    sessionStorage.getItem('vku_user') ||
+    localStorage.getItem('user') ||
+    localStorage.getItem('vku_user');
   let user = null;
   try {
     user = rawUser ? JSON.parse(rawUser) : null;
   } catch (e) {
     user = null;
   }
+
+  // Khóa phiên vào sessionStorage của tab hiện tại để các tab khác đăng nhập role khác không ghi đè
+  if (token && rawUser && !sessionStorage.getItem('token')) {
+    sessionStorage.setItem('token', token);
+    sessionStorage.setItem('vku_token', token);
+    sessionStorage.setItem('user', rawUser);
+    sessionStorage.setItem('vku_user', rawUser);
+  }
+
   return { token, user };
 }
 
 function logoutPortal() {
-  localStorage.removeItem('token');
-  localStorage.removeItem('vku_token');
-  localStorage.removeItem('user');
-  localStorage.removeItem('vku_user');
+  ['token', 'vku_token', 'user', 'vku_user', 'selectedCanteenId'].forEach((k) => {
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(k);
+  });
   window.location.href = '/index.html';
 }
 
 function redirectByRole(role) {
-  const target = ROLE_ROUTES[role] || '/student.html';
+  const target = PORTAL_ROLE_ROUTES[role] || '/student.html';
   window.location.href = target;
 }
 
@@ -50,7 +77,7 @@ function mountTopPortalBar() {
   const { user } = getSession();
   const bar = document.createElement('div');
   bar.style.cssText =
-    'background:#0f172a;color:#f8fafc;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;font-family:system-ui,sans-serif;font-size:13px;position:sticky;top:0;z-index:9999;border-bottom:1px solid #334155;';
+    'background:#0f172a;color:#f8fafc;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;font-family:system-ui,sans-serif;font-size:13px;position:relative;z-index:1030;border-bottom:1px solid #334155;';
 
   const userInfo = user
     ? `<span>Xin chào, <b>${user.name || user.email}</b> (<span style="color:#38bdf8;text-transform:uppercase;">${user.role}</span>)</span>`

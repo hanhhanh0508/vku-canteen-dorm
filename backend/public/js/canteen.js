@@ -26,8 +26,27 @@ const objectId = (value) => {
   return String(value || '');
 };
 
-const getToken = () =>
-  localStorage.getItem(APP_CONSTANTS.STORAGE_KEYS.TOKEN);
+const getToken = () => {
+  const key = APP_CONSTANTS.STORAGE_KEYS.TOKEN;
+  const tok = sessionStorage.getItem(key) || localStorage.getItem(key) || '';
+  if (tok && !sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, tok);
+  }
+  return tok;
+};
+
+const getCurrentUser = () => {
+  const key = APP_CONSTANTS.STORAGE_KEYS.USER;
+  const raw = sessionStorage.getItem(key) || localStorage.getItem(key) || '';
+  if (raw && !sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, raw);
+  }
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+};
 
 // 1. DISPLAY NOTIFICATIONS
 function notify(message, type = 'success') {
@@ -91,22 +110,44 @@ async function loadCanteens() {
   placeholder.textContent = '-- Select Canteen --';
   select.appendChild(placeholder);
 
-  for (const canteen of result.data || []) {
+  const allCanteens = result.data || [];
+  const currentUser = getCurrentUser();
+  const currentUserId = objectId(currentUser);
+  const isAdmin = currentUser && currentUser.role === 'admin';
+
+  // Canteen owner only sees canteens they own (prevents 403 on other owners' canteens)
+  const canteenList = (!isAdmin && currentUserId)
+    ? allCanteens.filter((c) => objectId(c.owner) === currentUserId)
+    : allCanteens;
+
+  for (const canteen of canteenList) {
     const option = document.createElement('option');
     option.value = canteen._id;
     option.textContent = canteen.name;
     select.appendChild(option);
   }
 
-  const saved = localStorage.getItem('selectedCanteenId');
+  const ownedCanteen = canteenList[0] || null;
 
-  if ([...select.options].some(o => o.value === saved)) {
+  const saved =
+    sessionStorage.getItem('selectedCanteenId') ||
+    localStorage.getItem('selectedCanteenId');
+
+  if (saved && [...select.options].some(o => o.value === saved)) {
     select.value = saved;
+  } else if (ownedCanteen) {
+    select.value = ownedCanteen._id;
   } else if (select.options.length === 2) {
     select.selectedIndex = 1;
   }
 
   canteenId = select.value;
+
+  // Auto-open Create New Canteen box if this owner has no canteen yet
+  const newBox = $('newCanteenBox');
+  if (newBox && canteenList.length === 0) {
+    newBox.classList.remove('d-none');
+  }
 }
 
 // 4. LOAD CATEGORIES
@@ -522,14 +563,26 @@ function isOrderForCurrentCanteen(payload) {
   return eventCanteenId === canteenId;
 }
 
+let lastNotifiedOrderKey = '';
+let lastNotifiedOrderTime = 0;
+
 // 17. PROCESS REAL-TIME NEW ORDERS
 async function handleNewOrder(payload) {
   // Ignore events from other canteens
   if (!isOrderForCurrentCanteen(payload)) return;
 
+  const orderObj = payload.order || payload.data || payload;
+  const incomingId = objectId(orderObj._id || payload.orderId);
+  const now = Date.now();
+  if (incomingId && incomingId === lastNotifiedOrderKey && now - lastNotifiedOrderTime < 1500) {
+    return;
+  }
+  lastNotifiedOrderKey = incomingId;
+  lastNotifiedOrderTime = now;
+
   try {
     await loadOrders();
-    notify('A new order has arrived!', 'info');
+    notify('🔔 A new dorm order has arrived!', 'info');
   } catch (error) {
     console.error('Real-time order error:', error);
   }
@@ -700,6 +753,76 @@ document.addEventListener('DOMContentLoaded', async () => {
     refreshData
   );
 
+  // TOGGLE & CREATE NEW CANTEEN
+  if ($('toggleNewCanteenBtn')) {
+    $('toggleNewCanteenBtn').addEventListener('click', () => {
+      $('newCanteenBox')?.classList.toggle('d-none');
+    });
+  }
+
+  if ($('createCanteenBtn')) {
+    $('createCanteenBtn').addEventListener('click', async () => {
+      const name = $('newCanteenName')?.value?.trim();
+      const location = $('newCanteenLocation')?.value?.trim() || 'Khu K';
+      const phone = $('newCanteenPhone')?.value?.trim() || '';
+      if (!name) {
+        notify('Please enter a canteen name!', 'warning');
+        return;
+      }
+      try {
+        const res = await request('/canteens', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, location, phone })
+        });
+        const createdId = res.data?._id;
+        if (createdId) {
+          const prev = canteenId;
+          sessionStorage.setItem('selectedCanteenId', createdId);
+          localStorage.setItem('selectedCanteenId', createdId);
+          await loadCanteens();
+          changeCanteenRoom(prev, canteenId);
+          await refreshData();
+        }
+        if ($('newCanteenName')) $('newCanteenName').value = '';
+        $('newCanteenBox')?.classList.add('d-none');
+        notify('Canteen created successfully!', 'success');
+      } catch (err) {
+        notify(err.message, 'danger');
+      }
+    });
+  }
+
+  // CREATE NEW CATEGORY INLINE
+  if ($('createCategoryBtn')) {
+    $('createCategoryBtn').addEventListener('click', async () => {
+      if (!canteenId) {
+        notify('Please create or select a canteen first!', 'warning');
+        return;
+      }
+      const name = $('newCategoryName')?.value?.trim();
+      if (!name) {
+        notify('Please enter a category name!', 'warning');
+        return;
+      }
+      try {
+        const res = await request('/categories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, canteen: canteenId })
+        });
+        await loadCategories();
+        if (res.data?._id) {
+          $('foodCategory').value = res.data._id;
+        }
+        if ($('newCategoryName')) $('newCategoryName').value = '';
+        notify('Category added successfully!', 'success');
+      } catch (err) {
+        notify(err.message, 'danger');
+      }
+    });
+  }
+
   // CHANGE SELECTED CANTEEN
   $('canteenSelect').addEventListener(
     'change',
@@ -709,6 +832,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       canteenId = selectedId;
 
+      sessionStorage.setItem(
+        'selectedCanteenId',
+        selectedId
+      );
       localStorage.setItem(
         'selectedCanteenId',
         selectedId

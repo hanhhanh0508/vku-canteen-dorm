@@ -413,6 +413,16 @@ const toggleFoodAvailability = async (req, res) => {
     food.isAvailable = isAvailable;
     await food.save();
 
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('food:availability_change', {
+        foodId: String(food._id),
+        canteenId: String(food.canteen),
+        isAvailable: Boolean(food.isAvailable),
+        updatedAt: new Date()
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: isAvailable

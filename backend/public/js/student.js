@@ -95,10 +95,10 @@ function getUserKey() {
 function getToken() {
   const tokenKey = getTokenKey();
   return (
-    localStorage.getItem(tokenKey) ||
-    localStorage.getItem('token') ||
     sessionStorage.getItem(tokenKey) ||
     sessionStorage.getItem('token') ||
+    localStorage.getItem(tokenKey) ||
+    localStorage.getItem('token') ||
     ''
   );
 }
@@ -110,8 +110,10 @@ function clearStoredSession() {
     try {
       storage.removeItem(tokenKey);
       storage.removeItem('token');
+      storage.removeItem('vku_token');
       storage.removeItem(userKey);
       storage.removeItem('user');
+      storage.removeItem('vku_user');
     } catch (err) {
       // Ignore storage errors in restricted environments
     }
@@ -129,13 +131,16 @@ function getAuthStatus() {
     return 'unauthenticated';
   }
 
+  const tokenKey = getTokenKey();
   const userKey = getUserKey();
+  let userRaw = '';
   try {
-    const userRaw =
+    userRaw =
+      sessionStorage.getItem(userKey) ||
+      sessionStorage.getItem('user') ||
       localStorage.getItem(userKey) ||
       localStorage.getItem('user') ||
-      sessionStorage.getItem(userKey) ||
-      sessionStorage.getItem('user');
+      '';
     currentUser = userRaw ? JSON.parse(userRaw) : null;
   } catch (err) {
     currentUser = null;
@@ -143,6 +148,16 @@ function getAuthStatus() {
 
   if (!currentUser) {
     return 'unauthenticated';
+  }
+
+  // Snapshot into sessionStorage so this tab keeps its own account during multi-tab demo
+  if (!sessionStorage.getItem(tokenKey)) {
+    sessionStorage.setItem(tokenKey, token);
+    sessionStorage.setItem('token', token);
+  }
+  if (userRaw && !sessionStorage.getItem(userKey)) {
+    sessionStorage.setItem(userKey, userRaw);
+    sessionStorage.setItem('user', userRaw);
   }
 
   if (currentUser.role && currentUser.role !== 'student') {
@@ -457,6 +472,9 @@ function initSocket() {
 
   studentSocket.on('disconnect', (reason) => {
     console.warn('⚠️ [Socket.io] Real-time connection lost:', reason);
+    if (reason !== 'io client disconnect') {
+      showToast('Real-time connection lost.', 'warning');
+    }
   });
 
   studentSocket.on('connect_error', (error) => {
@@ -465,6 +483,9 @@ function initSocket() {
 
   listenOrderEvents(studentSocket);
 }
+
+let lastStatusEventKey = '';
+let lastStatusEventAt = 0;
 
 function updateOrderRowUI(orderId, status) {
   const safeOrderId = String(orderId || '');
@@ -507,6 +528,14 @@ function handleOrderStatusSocketEvent(payload) {
   if (!payload || !payload.orderId) return;
 
   const { orderId, status, message } = payload;
+  const dedupeKey = `${orderId}:${status || ''}`;
+  const now = Date.now();
+  if (dedupeKey === lastStatusEventKey && now - lastStatusEventAt < 1500) {
+    return;
+  }
+  lastStatusEventKey = dedupeKey;
+  lastStatusEventAt = now;
+
   const statusInfo = getStatusInfo(status);
 
   const rowFound = updateOrderRowUI(orderId, status);
@@ -515,7 +544,11 @@ function handleOrderStatusSocketEvent(payload) {
   }
 
   const shortId = String(orderId).slice(-6).toUpperCase();
-  const toastMsg = message || `Order #${shortId} status updated to: ${statusInfo.label}.`;
+  const toastMsg = message
+    ? translateBackendMessage(message)
+    : (status === 'Hoàn thành'
+        ? `Order #${shortId} has been delivered successfully!`
+        : `Order #${shortId} status updated to: ${statusInfo.label}.`);
 
   let toastType = 'info';
   if (status === 'Hoàn thành') {
@@ -532,9 +565,20 @@ function handleOrderStatusSocketEvent(payload) {
 function listenOrderEvents(socket) {
   if (!socket) return;
 
-  socket.on('order_status_changed', handleOrderStatusSocketEvent);
   socket.on(ORDER_STATUS_UPDATED_EVENT, handleOrderStatusSocketEvent);
+  if (ORDER_STATUS_UPDATED_EVENT !== 'order_status_changed') {
+    socket.on('order_status_changed', handleOrderStatusSocketEvent);
+  }
 
+  // Real-time food availability updates
+  socket.on('food:availability_change', (data) => {
+    if (data && (!data.canteenId || String(data.canteenId) === String(currentCanteenId))) {
+      const categoryId = document.getElementById('categorySelect')?.value || '';
+      loadFoods(currentCanteenId, categoryId);
+    }
+  });
+
+  // Real-time canteen open/close status updates
   socket.on('canteen:status_change', (payload) => {
     if (!payload || !payload.canteenId) return;
 

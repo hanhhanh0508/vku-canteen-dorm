@@ -111,9 +111,18 @@
 
   <!-- SELECT CANTEEN -->
   <div class="card p-4 mb-4">
-    <h5 class="section-title">
-      Select Canteen
-    </h5>
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h5 class="section-title mb-0">
+        Select Canteen
+      </h5>
+      <button
+        type="button"
+        class="btn btn-outline-success btn-sm"
+        id="toggleNewCanteenBtn"
+      >
+        + Create New Canteen
+      </button>
+    </div>
 
     <select
       id="canteenSelect"
@@ -123,8 +132,28 @@
       <option value="">Loading canteens...</option>
     </select>
 
+    <div id="newCanteenBox" class="border rounded p-3 mt-3 bg-light d-none">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small mb-1" for="newCanteenName">Canteen Name</label>
+          <input type="text" id="newCanteenName" class="form-control form-control-sm" placeholder="e.g. Căn tin Khu K Demo">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="newCanteenLocation">Location</label>
+          <input type="text" id="newCanteenLocation" class="form-control form-control-sm" placeholder="e.g. Khu K">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-1" for="newCanteenPhone">Phone</label>
+          <input type="text" id="newCanteenPhone" class="form-control form-control-sm" placeholder="0905111222">
+        </div>
+        <div class="col-md-2">
+          <button type="button" class="btn btn-success btn-sm w-100" id="createCanteenBtn">Create</button>
+        </div>
+      </div>
+    </div>
+
     <small class="text-muted mt-2">
-      Only authorized canteen owners can manage menu items.
+      Only your owned canteens are shown here. Need a new canteen? Click "+ Create New Canteen".
     </small>
   </div>
 
@@ -227,6 +256,22 @@
               -- Select Category --
             </option>
           </select>
+
+          <div class="input-group input-group-sm mt-2">
+            <input
+              type="text"
+              id="newCategoryName"
+              class="form-control"
+              placeholder="New category name (e.g. Cơm & Món chính)"
+            >
+            <button
+              type="button"
+              class="btn btn-outline-success"
+              id="createCategoryBtn"
+            >
+              + Add Category
+            </button>
+          </div>
         </div>
 
         <!-- IMAGE UPLOAD IN ENGLISH -->

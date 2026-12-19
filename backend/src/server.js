@@ -1,5 +1,6 @@
 const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+dns.setServers(['8.8.8.8', '1.1.1.1', '8.8.4.4']);
+
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -11,6 +12,7 @@ const Redis = require('ioredis');
 require('dotenv').config();
 
 // Import routes
+const shipperRoutes = require('./routes/shipperRoutes');
 const authRoutes = require('./routes/authRoutes');
 const statusRoutes = require('./routes/statusRoutes');
 const canteenRoutes = require('./routes/canteenRoutes');
@@ -82,6 +84,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/status', statusRoutes);
 app.use('/api/canteens', canteenRoutes);
 app.use('/api/foods', foodRoutes);
+app.use('/api/shipper', shipperRoutes);
+
 app.use('/api/categories', categoryRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/canteen-orders', canteenOrderRoutes);

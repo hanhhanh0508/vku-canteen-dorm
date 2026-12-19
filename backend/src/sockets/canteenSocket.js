@@ -52,12 +52,14 @@ const initCanteenSocket = (io) => {
 
       // Báo cập nhật trạng thái cho Sinh viên
       if (studentId) {
-        io.to(`student_${studentId}`).emit(SOCKET_EVENTS.ORDER_STATUS_UPDATED, {
+        const studentPayload = {
           message: `Đơn hàng #${orderId} của bạn đã chuyển sang trạng thái: ${status}`,
           orderId,
           status,
           timestamp: new Date()
-        });
+        };
+        io.to(`student_${studentId}`).emit(SOCKET_EVENTS.ORDER_STATUS_UPDATED, studentPayload);
+        io.to(`student_${studentId}`).emit('order_status_changed', studentPayload);
       }
 
       // Nếu trạng thái là 'Sẵn sàng giao', phát sự kiện 'order_ready' cho Shipper KTX

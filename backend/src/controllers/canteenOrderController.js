@@ -10,6 +10,7 @@ const APP_CONSTANTS = require('../../public/js/constants');
 const STATUS = Object.freeze({
   ...APP_CONSTANTS.ORDER_STATUS
 });
+const { SOCKET_EVENTS } = APP_CONSTANTS;
 
 // Quy trinh xu ly don hang cua chu canteen
 const TRANSITIONS = Object.freeze({
@@ -190,8 +191,36 @@ const updateCanteenOrderStatus = async (req, res) => {
       );
     }
 
-    // Realtime events se duoc dong bo voi Hưng
-    // Backend la noi phat thong bao dang tin cay
+    // Phát sự kiện Socket.io Real-time cho Sinh viên, Căn tin và Shipper
+    const io = req.app.get('io');
+    if (io) {
+      const statusPayload = {
+        orderId: String(updated._id),
+        studentId: String(updated.student),
+        canteenId: String(canteen._id),
+        canteenName: canteen.name,
+        dormBlock: updated.dormBlock,
+        dormBuilding: updated.dormBlock,
+        roomNumber: updated.roomNumber,
+        status: updated.status,
+        timestamp: new Date()
+      };
+
+      if (updated.student) {
+        const studentRoom = `student_${updated.student}`;
+        io.to(studentRoom).emit(SOCKET_EVENTS.ORDER_STATUS_UPDATED, statusPayload);
+        io.to(studentRoom).emit('order_status_changed', statusPayload);
+      }
+
+      io.to(`canteen_${canteen._id}`).emit(SOCKET_EVENTS.ORDER_STATUS_UPDATED, statusPayload);
+
+      if (nextStatus === STATUS.READY) {
+        io.to('shippers_dorm_vku').emit(SOCKET_EVENTS.ORDER_READY, {
+          ...statusPayload,
+          order: updated
+        });
+      }
+    }
 
     return res.status(200).json({
       success: true,
