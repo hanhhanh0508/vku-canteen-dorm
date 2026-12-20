@@ -1,24 +1,13 @@
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
+const cloudinary = require('cloudinary').v2;
+const { CloudinaryStorage } = require('multer-storage-cloudinary');
 
-// Đảm bảo thư mục lưu trữ ảnh tồn tại
-const uploadDir = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-// Cấu hình nơi lưu và cách đặt tên file
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadDir);
-  },
-  filename: function (req, file, cb) {
-    // Đặt tên: fieldname-timestamp-random.extension (tránh trùng lặp)
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    cb(null, `${file.fieldname}-${uniqueSuffix}${ext}`);
-  }
+// Cấu hình Cloudinary từ biến môi trường
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
 // Bộ lọc chỉ cho phép định dạng ảnh
@@ -34,11 +23,25 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
+// Cấu hình lưu trữ trực tiếp lên Cloudinary (Stateless Container)
+const storage = new CloudinaryStorage({
+  cloudinary,
+  params: async (req, file) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const baseName = path.basename(file.originalname, path.extname(file.originalname));
+    return {
+      folder: 'vku-canteen-dorm/foods',
+      allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
+      public_id: `${file.fieldname}-${baseName}-${uniqueSuffix}`,
+    };
+  },
+});
+
 // Giới hạn dung lượng ảnh: tối đa 5MB
 const upload = multer({
-  storage: storage,
+  storage,
   limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: fileFilter
+  fileFilter,
 });
 
 module.exports = upload;

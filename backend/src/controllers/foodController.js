@@ -1,40 +1,35 @@
-
 const mongoose = require('mongoose');
-const fs = require('fs/promises');
-const path = require('path');
 
 const Food = require('../models/Food');
 const Canteen = require('../models/Canteen');
 const Category = require('../models/Category');
 
-// Kiểm tra ID MongoDB
+// Kiểm tra ID MongoDB (chuỗi hex 24 ký tự)
 const validId = (value) =>
   typeof value === 'string' && /^[a-fA-F0-9]{24}$/.test(value);
 
-// Trả về thông báo lỗi
+// Trả về thông báo lỗi chuẩn JSON
 const replyError = (res, status, message) =>
   res.status(status).json({
     success: false,
     message
   });
 
-// Kiểm tra quyền quản lý căn tin
+// Kiểm tra quyền quản lý căn tin (admin hoặc chủ sở hữu)
 const canManage = (user, canteen) =>
   user.role === 'admin' ||
   String(canteen.owner) === String(user._id);
 
-// Xóa ảnh đã upload nếu thao tác thất bại
-const removeUploadedFile = async (req) => {
-  if (!req.file) return;
+// Lấy URL ảnh HTTPS từ CloudinaryStorage (Stateless - không lưu file cục bộ)
+const getUploadedImageUrl = (file) => {
+  if (!file) return null;
 
-  try {
-    await fs.unlink(req.file.path);
-  } catch (error) {
-    console.error('Không thể dọn ảnh upload:', error.message);
-  }
+  // multer-storage-cloudinary thường trả URL ở file.path hoặc file.secure_url
+  const url = file.path || file.secure_url || file.url;
+  return typeof url === 'string' && url.trim() ? url.trim() : null;
 };
 
-// Kiểm tra dữ liệu món ăn
+// Kiểm tra và chuẩn hóa dữ liệu món ăn từ body / FormData
 const getFoodData = (body, creating = false) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new Error('Dữ liệu món ăn không hợp lệ!');
@@ -99,7 +94,7 @@ const getFoodData = (body, creating = false) => {
   return data;
 };
 
-// Xử lý lỗi MongoDB
+// Xử lý lỗi MongoDB / lỗi hệ thống
 const handleError = (res, error) => {
   console.error('Food error:', error);
 
@@ -113,7 +108,7 @@ const handleError = (res, error) => {
   return replyError(res, 500, 'Lỗi server khi xử lý món ăn!');
 };
 
-// Kiểm tra danh mục
+// Kiểm tra danh mục còn hoạt động và hợp lệ với căn tin
 const categoryMatches = async (categoryId, canteenId) => {
   const category = await Category.findById(categoryId);
 
@@ -127,10 +122,8 @@ const categoryMatches = async (categoryId, canteenId) => {
   );
 };
 
-// 1. THÊM MÓN ĂN CÓ ẢNH
+// 1. THÊM MÓN ĂN CÓ ẢNH (lưu URL Cloudinary vào MongoDB)
 const createFood = async (req, res) => {
-  let saved = false;
-
   try {
     const data = getFoodData(req.body, true);
 
@@ -156,16 +149,16 @@ const createFood = async (req, res) => {
       );
     }
 
-    if (req.file) {
-      data.image = `/uploads/${req.file.filename}`;
+    // Nếu có file upload qua Multer + CloudinaryStorage thì ghi đè URL đám mây
+    const imageUrl = getUploadedImageUrl(req.file);
+    if (imageUrl) {
+      data.image = imageUrl;
     }
 
     const food = await Food.create({
       ...data,
       canteen: canteen._id
     });
-
-    saved = true;
 
     return res.status(201).json({
       success: true,
@@ -182,10 +175,6 @@ const createFood = async (req, res) => {
     }
 
     return handleError(res, error);
-  } finally {
-    if (!saved) {
-      await removeUploadedFile(req);
-    }
   }
 };
 
@@ -255,10 +244,8 @@ const getFoodById = async (req, res) => {
   }
 };
 
-// 4. SỬA MÓN ĂN VÀ THAY ẢNH
+// 4. SỬA MÓN ĂN VÀ THAY ẢNH (URL Cloudinary mới)
 const updateFood = async (req, res) => {
-  let saved = false;
-
   try {
     if (!validId(req.params.id)) {
       return replyError(res, 400, 'ID món ăn không hợp lệ!');
@@ -305,13 +292,14 @@ const updateFood = async (req, res) => {
       return replyError(res, 400, 'Danh mục không hợp lệ!');
     }
 
-    if (req.file) {
-      data.image = `/uploads/${req.file.filename}`;
+    // Cập nhật URL ảnh mới nếu có upload file
+    const imageUrl = getUploadedImageUrl(req.file);
+    if (imageUrl) {
+      data.image = imageUrl;
     }
 
     Object.assign(food, data);
     await food.save();
-    saved = true;
 
     return res.status(200).json({
       success: true,
@@ -328,10 +316,6 @@ const updateFood = async (req, res) => {
     }
 
     return handleError(res, error);
-  } finally {
-    if (!saved) {
-      await removeUploadedFile(req);
-    }
   }
 };
 
@@ -373,7 +357,7 @@ const deleteFood = async (req, res) => {
   }
 };
 
-// 6. BẬT/TẮT CÒN MÓN – HẾT MÓN
+// 6. BẬT/TẮT CÒN MÓN – HẾT MÓN (phát sự kiện Socket.io real-time)
 const toggleFoodAvailability = async (req, res) => {
   if (!validId(req.params.id)) {
     return replyError(res, 400, 'ID món ăn không hợp lệ!');

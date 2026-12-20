@@ -35,7 +35,7 @@ const initCanteenSocket = (io) => {
     });
 
     // 2. Sự kiện 1: Sinh viên tạo đơn hàng mới -> Báo cho Căn tin
-    socket.on(SOCKET_EVENTS.ORDER_CREATED, (orderData) => {
+    socket.on(SOCKET_EVENTS.ORDER_CREATED, (orderData = {}) => {
       const { canteenId, orderId, dormBuilding, roomNumber } = orderData;
       if (canteenId) {
         io.to(`canteen_${canteenId}`).emit(SOCKET_EVENTS.ORDER_CREATED, {
@@ -47,7 +47,7 @@ const initCanteenSocket = (io) => {
     });
 
     // 3. Sự kiện 2: Đổi trạng thái đơn -> Báo cho Sinh viên & Shipper
-    socket.on(SOCKET_EVENTS.ORDER_STATUS_UPDATED, (updateData) => {
+    socket.on(SOCKET_EVENTS.ORDER_STATUS_UPDATED, (updateData = {}) => {
       const { orderId, studentId, status, canteenName, dormBuilding, roomNumber } = updateData;
 
       // Báo cập nhật trạng thái cho Sinh viên
@@ -79,6 +79,42 @@ const initCanteenSocket = (io) => {
           timestamp: new Date()
         });
       }
+    });
+
+    // 4. Sự kiện 3: Bật/tắt trạng thái Mở/Đóng cửa quán -> Đồng bộ real-time cho Sinh viên & toàn hệ thống
+    const handleShopStatusUpdate = (payload = {}) => {
+      const { canteenId, canteenName, isOpen } = payload;
+      if (!canteenId || typeof isOpen !== 'boolean') return;
+
+      const statusPayload = {
+        canteenId: String(canteenId),
+        canteenName: canteenName || '',
+        isOpen: Boolean(isOpen),
+        message: isOpen
+          ? `Căn tin ${canteenName || ''} đã mở cửa!`
+          : `Căn tin ${canteenName || ''} tạm đóng cửa!`,
+        updatedAt: new Date()
+      };
+
+      // Broadcast để sinh viên đang mở student.html nhận ngay không cần F5
+      io.emit(SOCKET_EVENTS.SHOP_STATUS_UPDATED, statusPayload);
+      io.to(`canteen_${canteenId}`).emit(SOCKET_EVENTS.SHOP_STATUS_UPDATED, statusPayload);
+    };
+
+    socket.on(SOCKET_EVENTS.SHOP_STATUS_UPDATED, handleShopStatusUpdate);
+    socket.on('canteen:toggle_open', handleShopStatusUpdate);
+
+    // 5. Sự kiện 4: Đồng bộ trạng thái còn/hết món (nếu phát trực tiếp từ socket)
+    socket.on(SOCKET_EVENTS.FOOD_AVAILABILITY_CHANGE, (payload = {}) => {
+      const { foodId, canteenId, isAvailable } = payload;
+      if (!foodId || typeof isAvailable !== 'boolean') return;
+
+      io.emit(SOCKET_EVENTS.FOOD_AVAILABILITY_CHANGE, {
+        foodId: String(foodId),
+        canteenId: canteenId ? String(canteenId) : undefined,
+        isAvailable: Boolean(isAvailable),
+        updatedAt: new Date()
+      });
     });
 
     socket.on('disconnect', (reason) => {
