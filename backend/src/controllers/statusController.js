@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
-const { ORDER_STATUS } = require('../../public/js/constants');
+const { ORDER_STATUS, SOCKET_EVENTS } = require('../../public/js/constants');
 
 const MONGO_READY_STATES = Object.freeze({
   0: 'disconnected',
@@ -206,9 +206,10 @@ exports.uploadImage = (req, res) => {
       });
     }
 
-    // Hỗ trợ cả Cloudinary (req.file.path là URL https) lẫn diskStorage cục bộ
-    const imageUrl = req.file.path && /^https?:\/\//i.test(req.file.path)
-      ? req.file.path
+    // Hỗ trợ cả Cloudinary (path / secure_url / url là HTTPS) lẫn diskStorage cục bộ
+    const rawUrl = req.file.path || req.file.secure_url || req.file.url;
+    const imageUrl = rawUrl && /^https?:\/\//i.test(String(rawUrl).trim())
+      ? String(rawUrl).trim()
       : `/uploads/${req.file.filename}`;
 
     return res.status(200).json({
@@ -231,7 +232,7 @@ exports.uploadImage = (req, res) => {
 // Cập nhật trạng thái Căn tin (Mở cửa / Đóng cửa) & bắn Socket Realtime
 exports.updateCanteenStatus = async (req, res) => {
   try {
-    const { canteenId, isOpen } = req.body;
+    const { canteenId, canteenName, isOpen } = req.body;
 
     if (canteenId === undefined || isOpen === undefined) {
       return res.status(400).json({
@@ -240,13 +241,20 @@ exports.updateCanteenStatus = async (req, res) => {
       });
     }
 
+    const payload = {
+      canteenId: String(canteenId),
+      canteenName: canteenName || '',
+      isOpen: Boolean(isOpen),
+      updatedAt: new Date()
+    };
+
     const io = req.app.get('io');
     if (io) {
-      io.emit('canteen:status_change', {
-        canteenId,
-        isOpen: Boolean(isOpen),
-        updatedAt: new Date()
-      });
+      // Phát chuẩn APP_CONSTANTS.SOCKET_EVENTS.SHOP_STATUS_UPDATED và giữ alias tương thích
+      io.emit(SOCKET_EVENTS.SHOP_STATUS_UPDATED, payload);
+      if (SOCKET_EVENTS.SHOP_STATUS_UPDATED !== 'canteen:status_change') {
+        io.emit('canteen:status_change', payload);
+      }
     }
 
     return res.status(200).json({
@@ -265,7 +273,7 @@ exports.updateCanteenStatus = async (req, res) => {
 // Cập nhật trạng thái Món ăn (Còn món / Hết món) & bắn Socket Realtime
 exports.updateFoodAvailability = async (req, res) => {
   try {
-    const { foodId, isAvailable } = req.body;
+    const { foodId, canteenId, isAvailable } = req.body;
 
     if (foodId === undefined || isAvailable === undefined) {
       return res.status(400).json({
@@ -276,8 +284,9 @@ exports.updateFoodAvailability = async (req, res) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.emit('food:availability_change', {
-        foodId,
+      io.emit(SOCKET_EVENTS.FOOD_AVAILABILITY_CHANGE, {
+        foodId: String(foodId),
+        ...(canteenId ? { canteenId: String(canteenId) } : {}),
         isAvailable: Boolean(isAvailable),
         updatedAt: new Date()
       });

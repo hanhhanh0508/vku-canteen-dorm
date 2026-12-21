@@ -212,17 +212,21 @@ function renderFoods() {
   foods.forEach(food => {
     const tr = document.createElement('tr');
 
-    // IMAGE
+    // IMAGE (hỗ trợ cả URL Cloudinary https://... lẫn đường dẫn /uploads/...)
     const imageCell = document.createElement('td');
+    const rawImage = typeof food.image === 'string' ? food.image.trim() : '';
 
     if (
-      typeof food.image === 'string' &&
-      food.image.startsWith('/uploads/')
+      rawImage &&
+      (/^https?:\/\//i.test(rawImage) || rawImage.startsWith('/uploads/'))
     ) {
       const img = document.createElement('img');
       img.className = 'food-img';
-      img.src = food.image;
+      img.src = rawImage;
       img.alt = food.name;
+      img.onerror = () => {
+        imageCell.textContent = 'No image';
+      };
       imageCell.appendChild(img);
     } else {
       imageCell.textContent = 'No image';
@@ -640,9 +644,11 @@ function connectSocket() {
   // CANCELLED ORDER
   socket.on('order:cancelled', async (data) => {
     try {
-      // Reload from the server to check
-      // which orders are currently available.
+      if (data?.canteenId && canteenId && String(data.canteenId) !== String(canteenId)) {
+        return;
+      }
       await loadOrders();
+      notify(data?.message || 'An order was cancelled by the student.', 'warning');
       console.log('Order cancellation event:', data);
     } catch (error) {
       console.error('Order refresh error:', error);

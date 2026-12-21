@@ -15,7 +15,9 @@ const User = require('../src/models/User');
 
 const { createOrder, cancelOrder } = require('../src/controllers/orderController');
 const { updateCanteenOrderStatus } = require('../src/controllers/canteenOrderController');
+const { createFood, toggleFoodAvailability } = require('../src/controllers/foodController');
 const { validateCreateOrderInput } = require('../src/validators/orderValidator');
+const { SOCKET_EVENTS } = require('../public/js/constants');
 
 const authRoutes = require('../src/routes/authRoutes');
 const canteenRoutes = require('../src/routes/canteenRoutes');
@@ -565,6 +567,14 @@ describe('API Route Smoke Tests (Mocked DB & Redis-free)', () => {
     const statusJson = await statusRes.json();
     assert.equal(statusJson.data.isOpen, false);
     assert.equal(mockIo.emitted.some(e => e.event === 'canteen:status_change'), true);
+    assert.equal(mockIo.emitted.some(e => e.event === SOCKET_EVENTS.SHOP_STATUS_UPDATED), true);
+
+    const healthRes = await fetch(`${baseUrl}/api/status`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.success, true);
+    assert.ok(healthJson.services?.mongodb);
+    assert.ok(healthJson.services?.redis);
   });
 
   it('protected routes return 401 when Authorization token is missing or invalid', async () => {
@@ -623,5 +633,96 @@ describe('API Route Smoke Tests (Mocked DB & Redis-free)', () => {
     assert.equal(okJson.success, true);
     assert.equal(okJson.order.status, 'Đã hủy');
     assert.equal(mockIo.emitted.some(e => e.event === 'order:cancelled' && e.room === `canteen_${IDS.canteenA}`), true);
+  });
+
+  it('emits shop_status_updated on PUT /api/canteens/:id when isOpen changes and stores Cloudinary image URL in foodController', async () => {
+    const ownerToken = jwt.sign({ id: IDS.ownerA }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const adminToken = jwt.sign({ id: '60d5ecb8b5c9c614b8e8b199' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const catId = '60d5ecb8b5c9c614b8e8b220';
+
+    const users = {
+      [IDS.ownerA]: { _id: IDS.ownerA, role: 'canteen_owner', name: 'Owner' },
+      '60d5ecb8b5c9c614b8e8b199': { _id: '60d5ecb8b5c9c614b8e8b199', role: 'admin', name: 'Admin' }
+    };
+    stubs.patch(User, 'findById', (id) => createMockQuery(users[String(id)] || null));
+    stubs.patch(Canteen, 'findById', () => createMockQuery({ _id: IDS.canteenA, owner: IDS.ownerA, name: 'Căn tin A', isOpen: true }));
+    stubs.patch(Canteen, 'findByIdAndUpdate', async (_id, body) => ({
+      _id: IDS.canteenA,
+      owner: IDS.ownerA,
+      name: 'Căn tin A',
+      isOpen: Boolean(body.isOpen)
+    }));
+
+    const updateCanteenRes = await fetch(`${baseUrl}/api/canteens/${IDS.canteenA}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`
+      },
+      body: JSON.stringify({ isOpen: false })
+    });
+    assert.equal(updateCanteenRes.status, 200);
+    assert.equal(
+      mockIo.emitted.some(e => e.event === SOCKET_EVENTS.SHOP_STATUS_UPDATED && e.payload.isOpen === false),
+      true
+    );
+    assert.equal(
+      mockIo.emitted.some(e => e.event === 'canteen:status_change' && e.payload.isOpen === false),
+      true
+    );
+
+    // Admin overview RBAC: 403 for owner, 200 for admin
+    const overviewForbidden = await fetch(`${baseUrl}/api/status/admin/overview`, {
+      headers: { Authorization: `Bearer ${ownerToken}` }
+    });
+    assert.equal(overviewForbidden.status, 403);
+
+    stubs.patch(Order, 'aggregate', async () => []);
+    stubs.patch(Order, 'find', () => {
+      const q = createMockQuery([]);
+      q.limit = () => q;
+      return q;
+    });
+    const overviewOk = await fetch(`${baseUrl}/api/status/admin/overview`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    });
+    assert.equal(overviewOk.status, 200);
+
+    // Cloudinary URL in foodController.createFood + food:availability_change socket event
+    stubs.patch(Category, 'findById', () => createMockQuery({ _id: catId, isActive: true, canteen: IDS.canteenA }));
+    let savedFoodPayload = null;
+    stubs.patch(Food, 'create', async (doc) => {
+      savedFoodPayload = doc;
+      return { _id: IDS.food1, ...doc };
+    });
+    const cloudUrl = 'https://res.cloudinary.com/demo/image/upload/v1/pho.jpg';
+    const createCtx = createMockReqRes({
+      user: { _id: IDS.ownerA, role: 'canteen_owner' },
+      body: { name: 'Phở bò', price: '35000', canteen: IDS.canteenA, category: catId },
+      io: mockIo
+    });
+    createCtx.req.file = { path: cloudUrl };
+    await createFood(createCtx.req, createCtx.res);
+    assert.equal(createCtx.res.statusCode, 201);
+    assert.equal(savedFoodPayload.image, cloudUrl);
+
+    stubs.patch(Food, 'findById', () => createMockQuery({
+      _id: IDS.food1,
+      canteen: IDS.canteenA,
+      isAvailable: true,
+      async save() { return this; }
+    }));
+    const toggleCtx = createMockReqRes({
+      params: { id: IDS.food1 },
+      user: { _id: IDS.ownerA, role: 'canteen_owner' },
+      body: { isAvailable: false },
+      io: mockIo
+    });
+    await toggleFoodAvailability(toggleCtx.req, toggleCtx.res);
+    assert.equal(toggleCtx.res.statusCode, 200);
+    assert.equal(
+      mockIo.emitted.some(e => e.event === SOCKET_EVENTS.FOOD_AVAILABILITY_CHANGE && e.payload.isAvailable === false),
+      true
+    );
   });
 });

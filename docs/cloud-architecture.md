@@ -33,7 +33,7 @@ flowchart TB
 
     Express -->|"Mongoose ODM"| Atlas[("MongoDB Atlas\nUsers, Canteens, Foods, Orders")]
     Socket <-->|"Redis Pub/Sub Adapter\n(Fallback: In-memory)"| Redis[("Redis Cloud")]
-    Express -->|"Upload / CDN URL\n(Kế hoạch tích hợp Cloudinary)"| Cloud[("Cloudinary Object Storage")]
+    Express -->|"Upload / CDN URL (res.cloudinary.com)"| Cloud[("Cloudinary Object Storage")]
 ```
 
 ---
@@ -44,7 +44,7 @@ flowchart TB
 Các nền tảng PaaS như Render hoặc Railway sử dụng **ephemeral filesystem** (hệ thống tệp tạm thời): mỗi lần redeploy, restart container hoặc scale lên nhiều instance, dữ liệu ghi trên ổ cứng cục bộ (`backend/uploads/`) sẽ bị xóa hoặc không đồng bộ giữa các instance.
 - **Dữ liệu có cấu trúc:** Toàn bộ lưu trên **MongoDB Atlas**.
 - **Trạng thái kết nối Real-time (Socket Rooms):** Khi scale ngang nhiều container, kết nối WebSocket của Sinh viên có thể nằm ở Instance A trong khi Chủ Căn-tin gọi API tới Instance B. Nhờ **Redis Cloud Adapter** (`@socket.io/redis-adapter`), sự kiện phát ra từ Instance B sẽ được publish qua Redis Pub/Sub tới Instance A để đẩy xuống đúng trình duyệt của Sinh viên.
-- **Tệp ảnh món ăn:** Định hướng chuyển toàn bộ upload từ `multer.diskStorage` sang **Cloudinary Object Storage** để container hoàn toàn phi trạng thái (Stateless).
+- **Tệp ảnh món ăn:** Đã chuyển toàn bộ upload từ `multer.diskStorage` sang **Cloudinary Object Storage** (`multer-storage-cloudinary`) để container hoàn toàn phi trạng thái (Stateless).
 - **Trạng thái phiên phía Client:** Giao diện sử dụng `sessionStorage` ưu tiên theo từng tab trình duyệt (fallback `localStorage`), cho phép kiểm thử đa vai trò song song mà không xung đột phiên đăng nhập.
 
 ### 2.2. Xử lý Tranh chấp & Tính toàn vẹn dữ liệu trên Cloud
@@ -120,7 +120,7 @@ Endpoint `GET /api/status` được thiết kế dành riêng cho **Cloud Load B
    - Lấy Connection String và gán vào `MONGO_URI`.
 2. **Redis Cloud:**
    - Tạo Free Subscription trên Redis Cloud, lấy `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`.
-3. **Cloudinary:** *(sau khi ghép nhánh `feat/cloud-storage-cloudinary`)*
+3. **Cloudinary:** *(đã tích hợp qua PR #20 `feat/cloud-storage-cloudinary`)*
    - Lấy `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
 
 ### Bước 2: Tạo Web Service trên Render

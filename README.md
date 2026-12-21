@@ -117,7 +117,7 @@ REDIS_HOST=<your_redis_host>
 REDIS_PORT=<your_redis_port>
 REDIS_PASSWORD=<your_redis_password>
 
-# Cloudinary Object Storage (dành cho tích hợp lưu trữ ảnh đám mây)
+# Cloudinary Object Storage (ảnh món ăn)
 CLOUDINARY_CLOUD_NAME=<your_cloud_name>
 CLOUDINARY_API_KEY=<your_api_key>
 CLOUDINARY_API_SECRET=<your_api_secret>

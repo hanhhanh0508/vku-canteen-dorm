@@ -34,6 +34,14 @@ const ORDER_STATUS_UPDATED_EVENT = (typeof APP_CONSTANTS !== 'undefined' && APP_
   ? APP_CONSTANTS.SOCKET_EVENTS.ORDER_STATUS_UPDATED
   : 'order_status_updated';
 
+const SHOP_STATUS_UPDATED_EVENT = (typeof APP_CONSTANTS !== 'undefined' && APP_CONSTANTS.SOCKET_EVENTS?.SHOP_STATUS_UPDATED)
+  ? APP_CONSTANTS.SOCKET_EVENTS.SHOP_STATUS_UPDATED
+  : 'shop_status_updated';
+
+const FOOD_AVAILABILITY_EVENT = (typeof APP_CONSTANTS !== 'undefined' && APP_CONSTANTS.SOCKET_EVENTS?.FOOD_AVAILABILITY_CHANGE)
+  ? APP_CONSTANTS.SOCKET_EVENTS.FOOD_AVAILABILITY_CHANGE
+  : 'food:availability_change';
+
 // Fixed Badge and English Display mapping based on project Design Tokens
 const ORDER_STATUS_MAP = Object.freeze({
   'Chờ xác nhận': { label: 'Pending confirmation', badgeClass: 'badge bg-warning text-dark' },
@@ -562,6 +570,43 @@ function handleOrderStatusSocketEvent(payload) {
   showToast(toastMsg, toastType);
 }
 
+let lastShopStatusEventKey = '';
+let lastShopStatusEventAt = 0;
+
+function handleShopStatusSocketEvent(payload) {
+  if (!payload || !payload.canteenId) return;
+
+  const nextOpen = Boolean(payload.isOpen);
+  const dedupeKey = `${payload.canteenId}:${nextOpen}`;
+  const now = Date.now();
+  if (dedupeKey === lastShopStatusEventKey && now - lastShopStatusEventAt < 1500) {
+    return;
+  }
+  lastShopStatusEventKey = dedupeKey;
+  lastShopStatusEventAt = now;
+
+  const targetCanteen = canteensList.find(c => String(c._id) === String(payload.canteenId));
+  if (!targetCanteen) return;
+
+  targetCanteen.isOpen = nextOpen;
+  updateCanteenSelectOptionLabel(targetCanteen);
+
+  if (String(currentCanteenId) === String(targetCanteen._id)) {
+    updateCanteenStatusUI(targetCanteen);
+    filterFoodsLocally();
+  }
+
+  updateCartUI();
+
+  const canteenName = targetCanteen.name || payload.canteenName || 'Căn tin';
+  showToast(
+    targetCanteen.isOpen
+      ? `${canteenName} đã mở cửa trở lại.`
+      : `${canteenName} hiện đã tạm đóng cửa.`,
+    targetCanteen.isOpen ? 'success' : 'warning'
+  );
+}
+
 function listenOrderEvents(socket) {
   if (!socket) return;
 
@@ -571,38 +616,18 @@ function listenOrderEvents(socket) {
   }
 
   // Real-time food availability updates
-  socket.on('food:availability_change', (data) => {
+  socket.on(FOOD_AVAILABILITY_EVENT, (data) => {
     if (data && (!data.canteenId || String(data.canteenId) === String(currentCanteenId))) {
       const categoryId = document.getElementById('categorySelect')?.value || '';
       loadFoods(currentCanteenId, categoryId);
     }
   });
 
-  // Real-time canteen open/close status updates
-  socket.on('canteen:status_change', (payload) => {
-    if (!payload || !payload.canteenId) return;
-
-    const targetCanteen = canteensList.find(c => String(c._id) === String(payload.canteenId));
-    if (!targetCanteen) return;
-
-    targetCanteen.isOpen = Boolean(payload.isOpen);
-    updateCanteenSelectOptionLabel(targetCanteen);
-
-    if (String(currentCanteenId) === String(targetCanteen._id)) {
-      updateCanteenStatusUI(targetCanteen);
-      filterFoodsLocally();
-    }
-
-    updateCartUI();
-
-    const canteenName = targetCanteen.name || 'Căn tin';
-    showToast(
-      targetCanteen.isOpen
-        ? `${canteenName} đã mở cửa trở lại.`
-        : `${canteenName} hiện đã tạm đóng cửa.`,
-      targetCanteen.isOpen ? 'success' : 'warning'
-    );
-  });
+  // Real-time canteen open/close status updates (support both shop_status_updated and legacy canteen:status_change)
+  socket.on(SHOP_STATUS_UPDATED_EVENT, handleShopStatusSocketEvent);
+  if (SHOP_STATUS_UPDATED_EVENT !== 'canteen:status_change') {
+    socket.on('canteen:status_change', handleShopStatusSocketEvent);
+  }
 }
 
 // ==========================================

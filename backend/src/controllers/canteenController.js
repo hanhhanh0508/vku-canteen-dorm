@@ -1,4 +1,5 @@
 const Canteen = require('../models/Canteen');
+const { SOCKET_EVENTS } = require('../../public/js/constants');
 // 1. [POST] /api/canteens - Tạo Căn tin mới
 const createCanteen = async (req, res) => {
     try {
@@ -64,6 +65,24 @@ const updateCanteen = async(req,res) => {
             req.body,
             { new: true, runValidators: true}
         );
+
+        // Nếu trạng thái mở/đóng cửa thay đổi qua API, phát Socket real-time cho Sinh viên
+        if (updatedCanteen && req.body && req.body.isOpen !== undefined) {
+            const io = req.app?.get?.('io');
+            if (io) {
+                const statusPayload = {
+                    canteenId: String(updatedCanteen._id),
+                    canteenName: updatedCanteen.name || '',
+                    isOpen: Boolean(updatedCanteen.isOpen),
+                    updatedAt: new Date()
+                };
+                io.emit(SOCKET_EVENTS.SHOP_STATUS_UPDATED, statusPayload);
+                if (SOCKET_EVENTS.SHOP_STATUS_UPDATED !== 'canteen:status_change') {
+                    io.emit('canteen:status_change', statusPayload);
+                }
+            }
+        }
+
         res.status(200).json({
             success: true,
             message: 'Cập nhật Căn tin thành công!',

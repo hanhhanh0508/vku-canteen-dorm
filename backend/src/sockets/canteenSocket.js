@@ -98,6 +98,9 @@ const initCanteenSocket = (io) => {
 
       // Broadcast để sinh viên đang mở student.html nhận ngay không cần F5
       io.emit(SOCKET_EVENTS.SHOP_STATUS_UPDATED, statusPayload);
+      if (SOCKET_EVENTS.SHOP_STATUS_UPDATED !== 'canteen:status_change') {
+        io.emit('canteen:status_change', statusPayload);
+      }
       io.to(`canteen_${canteenId}`).emit(SOCKET_EVENTS.SHOP_STATUS_UPDATED, statusPayload);
     };
 
