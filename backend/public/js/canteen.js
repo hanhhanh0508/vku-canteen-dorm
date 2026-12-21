@@ -15,6 +15,76 @@ let foods = [];
 let orders = [];
 let categories = [];
 let canteenSocket = null;
+let shopOpen = null;
+let shopRequest = 0;
+let orderRequest = 0;
+let toggling = false;
+
+function renderShopStatus() {
+  const toggle = $('toggleOpen');
+  const status = $('shopStatus');
+  toggle.disabled = !canteenId || shopOpen === null || toggling;
+  toggle.checked = shopOpen === true;
+  status.className = 'badge ' + (shopOpen === null ? 'text-bg-secondary' :
+    shopOpen ? 'text-bg-success' : 'text-bg-danger');
+  status.textContent = shopOpen === null ? (canteenId ? 'Chưa xác định' : 'Chưa chọn quán') :
+    shopOpen ? 'Đang mở cửa' : 'Đã đóng cửa';
+}
+
+async function loadShopStatus() {
+  const selected = canteenId;
+  const revision = ++shopRequest;
+  if (!selected) {
+    shopOpen = null;
+    renderShopStatus();
+    return;
+  }
+  try {
+    const result = await request('/canteens/' + encodeURIComponent(selected));
+    if (selected !== canteenId || revision !== shopRequest) return;
+    shopOpen = typeof result.data?.isOpen === 'boolean' ? result.data.isOpen : null;
+    renderShopStatus();
+  } catch (error) {
+    if (selected !== canteenId || revision !== shopRequest) return;
+    shopOpen = null;
+    renderShopStatus();
+    throw error;
+  }
+}
+
+// Persist via the existing authenticated owner API. The server broadcasts to students.
+async function toggleOpen(event) {
+  if (!canteenId || shopOpen === null || toggling) return;
+  const selected = canteenId;
+  const desired = event.target.checked;
+  toggling = true;
+  ++shopRequest;
+  renderShopStatus();
+  try {
+    const result = await request('/canteens/' + encodeURIComponent(selected), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isOpen: desired })
+    });
+    if (selected === canteenId) {
+      shopOpen = result.data?.isOpen === true;
+      notify(shopOpen ? 'Đã mở cửa căn tin!' : 'Đã đóng cửa căn tin!');
+    }
+  } catch (error) {
+    if (selected === canteenId) notify(error.message, 'danger');
+  } finally {
+    toggling = false;
+    renderShopStatus();
+    // Read persisted state again, including when a request failed or the shop changed.
+    await loadShopStatus().catch(error => notify(error.message, 'danger'));
+  }
+}
+
+function resetOrderSummary() {
+  for (const id of ['todayOrders', 'pendingOrders', 'completedRevenue']) {
+    $(id).textContent = '—';
+  }
+}
 
 const money = (value) =>
   Number(value || 0).toLocaleString('vi-VN') + ' VND';
@@ -141,7 +211,14 @@ async function loadCanteens() {
     select.selectedIndex = 1;
   }
 
+  if (canteenId !== select.value) {
+    shopOpen = null;
+    ++shopRequest;
+    ++orderRequest;
+    resetOrderSummary();
+  }
   canteenId = select.value;
+  renderShopStatus();
 
   // Auto-open Create New Canteen box if this owner has no canteen yet
   const newBox = $('newCanteenBox');
@@ -424,24 +501,27 @@ async function deleteFood(id) {
 // 12. LOAD CANTEEN ORDERS
 async function loadOrders() {
   if (!canteenId) return;
-
   const selectedCanteen = canteenId;
+  const revision = ++orderRequest;
+  const url = '/canteen-orders?canteenId=' + encodeURIComponent(selectedCanteen);
 
-  const result = await request(
-    `/canteen-orders?canteenId=${encodeURIComponent(selectedCanteen)}`
-  );
+  const [listResult, summaryResult] = await Promise.allSettled([
+    request(url),
+    request(url + '&summary=true')
+  ]);
+  if (selectedCanteen !== canteenId || revision !== orderRequest) return;
 
-  if (selectedCanteen !== canteenId) return;
-
-  orders = result.data || [];
-
-  $('pendingOrders').textContent = orders.filter(
-    order => [
-      STATUS.PENDING,
-      STATUS.PREPARING
-    ].includes(order.status)
-  ).length;
-
+  if (summaryResult.status === 'fulfilled') {
+    const summary = summaryResult.value.data;
+    $('todayOrders').textContent = summary.todayOrders;
+    $('pendingOrders').textContent = summary.pendingOrders;
+    $('completedRevenue').textContent = money(summary.completedRevenue);
+  } else {
+    resetOrderSummary();
+    notify('Không thể tải thống kê: ' + summaryResult.reason.message, 'danger');
+  }
+  if (listResult.status === 'rejected') throw listResult.reason;
+  orders = listResult.value.data || [];
   renderOrders();
 }
 
@@ -625,6 +705,14 @@ function connectSocket() {
     if (canteenId) {
       socket.emit('canteen:join', canteenId);
       console.log('Canteen room requested:', canteenId);
+      refreshData().catch(error => console.error(error));
+    }
+  });
+
+  // Refresh from the authenticated HTTP API instead of trusting broadcast values.
+  socket.on(APP_CONSTANTS.SOCKET_EVENTS.SHOP_STATUS_UPDATED, payload => {
+    if (objectId(payload?.canteenId) === canteenId && !toggling) {
+      loadShopStatus().catch(error => notify(error.message, 'danger'));
     }
   });
 
@@ -710,7 +798,9 @@ async function refreshData() {
 
     $('totalFoods').textContent = '0';
     $('availableFoods').textContent = '0';
-    $('pendingOrders').textContent = '0';
+    resetOrderSummary();
+    shopOpen = null;
+    renderShopStatus();
 
     $('foodCategory').innerHTML =
       '<option value="">-- Select Category --</option>';
@@ -721,7 +811,8 @@ async function refreshData() {
   const results = await Promise.allSettled([
     loadCategories(),
     loadFoods(),
-    loadOrders()
+    loadOrders(),
+    loadShopStatus()
   ]);
 
   for (const result of results) {
@@ -734,6 +825,8 @@ async function refreshData() {
 
 // 21. INITIALIZE DASHBOARD
 document.addEventListener('DOMContentLoaded', async () => {
+
+  $('toggleOpen').addEventListener('change', toggleOpen);
 
   // IMAGE UPLOAD FILE NAME
   $('foodImage').addEventListener('change', function () {
@@ -837,6 +930,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       const selectedId = event.target.value;
 
       canteenId = selectedId;
+      shopOpen = null;
+      ++shopRequest;
+      ++orderRequest;
+      renderShopStatus();
+      resetOrderSummary();
 
       sessionStorage.setItem(
         'selectedCanteenId',
