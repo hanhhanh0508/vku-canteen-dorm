@@ -34,12 +34,15 @@ const APP_CONSTANTS = {
     CANCELLED: 'Đã hủy'
   },
 
-  // Tên các sự kiện Socket.io Real-time 3 chặng
+  // Tên các sự kiện Socket.io Real-time
   SOCKET_EVENTS: {
     ORDER_CREATED: 'order_created',
     ORDER_READY: 'order_ready',
     ORDER_COMPLETED: 'order_completed',
-    ORDER_STATUS_UPDATED: 'order_status_updated'
+    ORDER_STATUS_UPDATED: 'order_status_updated',
+    // Trạng thái đóng/mở cửa căn tin & tình trạng còn/hết món
+    SHOP_STATUS_UPDATED: 'shop_status_updated',
+    FOOD_AVAILABILITY_CHANGE: 'food:availability_change'
   }
 };
 
