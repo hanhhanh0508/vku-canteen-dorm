@@ -27,8 +27,8 @@ function renderShopStatus() {
   toggle.checked = shopOpen === true;
   status.className = 'badge ' + (shopOpen === null ? 'text-bg-secondary' :
     shopOpen ? 'text-bg-success' : 'text-bg-danger');
-  status.textContent = shopOpen === null ? (canteenId ? 'Chưa xác định' : 'Chưa chọn quán') :
-    shopOpen ? 'Đang mở cửa' : 'Đã đóng cửa';
+  status.textContent = shopOpen === null ? (canteenId ? 'Unknown' : 'No canteen selected') :
+    shopOpen ? 'Open' : 'Closed';
 }
 
 async function loadShopStatus() {
@@ -68,7 +68,7 @@ async function toggleOpen(event) {
     });
     if (selected === canteenId) {
       shopOpen = result.data?.isOpen === true;
-      notify(shopOpen ? 'Đã mở cửa căn tin!' : 'Đã đóng cửa căn tin!');
+      notify(shopOpen ? 'Canteen is now open!' : 'Canteen is now closed!');
     }
   } catch (error) {
     if (selected === canteenId) notify(error.message, 'danger');
@@ -518,7 +518,7 @@ async function loadOrders() {
     $('completedRevenue').textContent = money(summary.completedRevenue);
   } else {
     resetOrderSummary();
-    notify('Không thể tải thống kê: ' + summaryResult.reason.message, 'danger');
+    notify('Unable to load order statistics: ' + summaryResult.reason.message, 'danger');
   }
   if (listResult.status === 'rejected') throw listResult.reason;
   orders = listResult.value.data || [];
