@@ -36,10 +36,10 @@ const tests = [
     expectedMsg: 'Số lượng món tại vị trí 1 phải là số nguyên lớn hơn hoặc bằng 1!'
   },
   {
-    name: 'TC05: Tòa KTX không hợp lệ (Khu C)',
-    body: { canteenId: '60d5ecb8b5c9c614b8e8b210', items: [{ foodId: '60d5ecb8b5c9c614b8e8b211', quantity: 2 }], dormBlock: 'Khu C', roomNumber: 'P.302', phone: '0901234567' },
+    name: 'TC05: Tòa KTX không hợp lệ (Khu D)',
+    body: { canteenId: '60d5ecb8b5c9c614b8e8b210', items: [{ foodId: '60d5ecb8b5c9c614b8e8b211', quantity: 2 }], dormBlock: 'Khu D', roomNumber: 'P.302', phone: '0901234567' },
     expectedStatus: 400,
-    expectedMsg: 'Tòa KTX không hợp lệ. Vui lòng chọn Khu A, Khu B hoặc Khu K.'
+    expectedMsg: 'Tòa KTX không hợp lệ. Vui lòng chọn Khu A, Khu B hoặc Khu C.'
   },
   {
     name: 'TC06: Số phòng chứa ký tự script độc hại',
@@ -62,6 +62,12 @@ const tests = [
   {
     name: 'TC09: Dữ liệu hợp lệ -> Đi tiếp next()',
     body: { canteenId: '60d5ecb8b5c9c614b8e8b210', items: [{ foodId: '60d5ecb8b5c9c614b8e8b211', quantity: 2 }], dormBlock: 'Khu A', roomNumber: 'P.302', phone: '0901234567', note: 'Ít cay' },
+    expectedStatus: 200,
+    expectNext: true
+  },
+  {
+    name: 'TC10: Khu C hợp lệ -> Đi tiếp next()',
+    body: { canteenId: '60d5ecb8b5c9c614b8e8b210', items: [{ foodId: '60d5ecb8b5c9c614b8e8b211', quantity: 1 }], dormBlock: 'Khu C', roomNumber: 'P.105', phone: '0901234567' },
     expectedStatus: 200,
     expectNext: true
   }

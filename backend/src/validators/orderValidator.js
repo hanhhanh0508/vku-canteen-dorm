@@ -4,10 +4,7 @@
 const ALLOWED_DORM_BLOCKS = [
   'Khu A',
   'Khu B',
-  'Khu K',
-  'Tòa A',
-  'Tòa B',
-  'Tòa K'
+  'Khu C'
 ];
 
 // Helper kiểm tra ObjectId hợp lệ 24 ký tự hex
@@ -71,7 +68,7 @@ const validateCreateOrderInput = (req, res, next) => {
   if (!dormBlock || typeof dormBlock !== 'string' || !ALLOWED_DORM_BLOCKS.includes(dormBlock.trim())) {
     return res.status(400).json({
       success: false,
-      message: 'Tòa KTX không hợp lệ. Vui lòng chọn Khu A, Khu B hoặc Khu K.'
+      message: 'Tòa KTX không hợp lệ. Vui lòng chọn Khu A, Khu B hoặc Khu C.'
     });
   }
 

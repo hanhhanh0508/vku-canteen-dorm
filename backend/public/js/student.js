@@ -403,7 +403,7 @@ function translateBackendMessage(msg) {
     return 'This canteen is currently closed. Please check back later.';
   }
   if (lower.includes('tòa ktx không hợp lệ')) {
-    return 'Invalid dorm building. Please select Zone A, Zone B, or Zone K.';
+    return 'Invalid dorm building. Please select Zone A, Zone B, or Zone C.';
   }
   if (lower.includes('danh sách món đặt không được để trống')) {
     return 'Your cart is empty. Please select at least one item.';

@@ -63,7 +63,7 @@ const createOrder = async (req, res) => {
     if (!finalDormBlock || !ALLOWED_DORM_BLOCKS.includes(finalDormBlock)) {
       return res.status(400).json({
         success: false,
-        message: 'Tòa KTX không hợp lệ. Vui lòng chọn Khu A, Khu B hoặc Khu K.'
+        message: 'Tòa KTX không hợp lệ. Vui lòng chọn Khu A, Khu B hoặc Khu C.'
       });
     }
 
