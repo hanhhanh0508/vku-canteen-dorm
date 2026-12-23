@@ -63,7 +63,7 @@
               <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
                 <label for="canteenSelect" class="form-label mb-0">Canteen</label>
                 <span id="canteenOpenBadge" class="vk-std-status-pill vk-std-status-open" role="status" aria-live="polite">
-                  Đang mở cửa
+                  Open
                 </span>
               </div>
               <select id="canteenSelect" class="form-select" aria-label="Select canteen">
@@ -85,7 +85,7 @@
 
         <!-- Canteen Closed Warning Banner -->
         <div id="canteenStatusAlert" class="alert alert-danger py-2 small mb-3 d-none" role="alert">
-          <strong>Tạm đóng cửa:</strong> Căn tin này hiện đang tạm đóng cửa, không thể đặt hàng lúc này.
+          <strong>Temporarily Closed:</strong> This canteen is currently closed and not accepting orders right now.
         </div>
 
         <!-- Menu Header -->
@@ -163,7 +163,7 @@
               </div>
 
               <div id="closedOrderNotice" class="vk-std-closed-notice d-none mb-2" role="alert">
-                Quán hiện đang tạm đóng cửa. Nút đặt hàng tạm thời bị khoá.
+                This canteen is currently closed. Ordering is temporarily disabled.
               </div>
               <button type="submit" class="btn vk-btn-primary w-100 py-2" id="placeOrderBtn" disabled>
                 Place order
@@ -270,7 +270,7 @@
         </div>
         <div class="modal-footer vk-std-modal-footer">
           <button type="button" class="btn btn-danger btn-sm vk-std-cancel-btn d-none" id="modalCancelOrderBtn">
-            Hủy đơn hàng
+            Cancel order
           </button>
           <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
         </div>
@@ -284,24 +284,24 @@
       <div class="modal-content vk-card">
         <div class="modal-header">
           <h3 class="modal-title h5 fw-bold text-danger" id="cancelOrderConfirmLabel">
-            Xác nhận hủy đơn hàng
+            Confirm Order Cancellation
           </h3>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
           <p class="mb-2">
-            Bạn có chắc chắn muốn hủy đơn hàng <strong id="cancelConfirmOrderCode">#--</strong> không?
+            Are you sure you want to cancel order <strong id="cancelConfirmOrderCode">#--</strong>?
           </p>
           <p class="small text-muted mb-0">
-            Hành động này không thể hoàn tác. Chỉ đơn hàng đang ở trạng thái <strong>Chờ xác nhận</strong> mới có thể hủy.
+            This action cannot be undone. Only orders with status <strong>Pending confirmation</strong> can be cancelled.
           </p>
         </div>
         <div class="modal-footer vk-std-modal-footer">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal" id="cancelConfirmDismissBtn">
-            Không, giữ đơn
+            No, keep order
           </button>
           <button type="button" class="btn btn-danger btn-sm vk-std-cancel-btn" id="confirmCancelOrderBtn">
-            Xác nhận hủy đơn
+            Confirm cancellation
           </button>
         </div>
       </div>

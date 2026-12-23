@@ -436,6 +436,12 @@ function translateBackendMessage(msg) {
   if (lower.includes('đặt đơn hàng ktx thành công')) {
     return 'Order placed successfully! Waiting for canteen confirmation.';
   }
+  if (lower.includes('không thể hủy đơn hàng của người khác')) {
+    return 'You cannot cancel someone else\'s order.';
+  }
+  if (lower.includes('không thể hủy đơn')) {
+    return 'Unable to cancel order because it has already been confirmed or updated by the canteen.';
+  }
   if (lower.includes('hủy đơn hàng thành công')) {
     return 'Order cancelled successfully.';
   }
@@ -598,11 +604,11 @@ function handleShopStatusSocketEvent(payload) {
 
   updateCartUI();
 
-  const canteenName = targetCanteen.name || payload.canteenName || 'Căn tin';
+  const canteenName = targetCanteen.name || payload.canteenName || 'Canteen';
   showToast(
     targetCanteen.isOpen
-      ? `${canteenName} đã mở cửa trở lại.`
-      : `${canteenName} hiện đã tạm đóng cửa.`,
+      ? `${canteenName} has reopened.`
+      : `${canteenName} is temporarily closed.`,
     targetCanteen.isOpen ? 'success' : 'warning'
   );
 }
@@ -725,7 +731,7 @@ function updateCanteenSelectOptionLabel(canteen) {
   if (!canteenSelect || !canteen) return;
   const option = Array.from(canteenSelect.options).find(opt => opt.value === String(canteen._id));
   if (option) {
-    const closedTag = (canteen.isOpen === false) ? ' (Tạm đóng)' : '';
+    const closedTag = (canteen.isOpen === false) ? ' (Closed)' : '';
     option.textContent = `${canteen.name} - ${canteen.location || 'VKU'}${closedTag}`;
   }
 }
@@ -737,13 +743,13 @@ function updateCanteenStatusUI(selected) {
   if (openBadge) {
     if (!selected) {
       openBadge.className = 'vk-std-status-pill vk-std-status-neutral';
-      openBadge.textContent = 'Chưa chọn quán';
+      openBadge.textContent = 'No canteen selected';
     } else if (selected.isOpen === false) {
       openBadge.className = 'vk-std-status-pill vk-std-status-closed';
-      openBadge.textContent = 'Tạm đóng cửa';
+      openBadge.textContent = 'Closed';
     } else {
       openBadge.className = 'vk-std-status-pill vk-std-status-open';
-      openBadge.textContent = 'Đang mở cửa';
+      openBadge.textContent = 'Open';
     }
   }
 
@@ -770,7 +776,7 @@ function syncPlaceOrderClosedState() {
   if (placeOrderBtn) {
     if (isClosed) {
       placeOrderBtn.disabled = true;
-      placeOrderBtn.title = 'Căn tin hiện đang tạm đóng cửa, không thể đặt hàng';
+      placeOrderBtn.title = 'This canteen is temporarily closed. Ordering is unavailable.';
       placeOrderBtn.setAttribute('aria-disabled', 'true');
     } else {
       placeOrderBtn.removeAttribute('title');
@@ -826,7 +832,7 @@ async function loadCanteens() {
 
     canteensList = data.data;
     canteenSelect.innerHTML = canteensList.map(c => {
-      const closedTag = (c.isOpen === false) ? ' (Tạm đóng)' : '';
+      const closedTag = (c.isOpen === false) ? ' (Closed)' : '';
       return `<option value="${escapeHtml(c._id)}">${escapeHtml(c.name)} - ${escapeHtml(c.location || 'VKU')}${closedTag}</option>`;
     }).join('');
 
@@ -1486,7 +1492,7 @@ function renderOrdersTable(orders) {
             </button>
             ${canCancel ? `
               <button type="button" class="btn btn-sm vk-std-cancel-btn" data-action="cancel-order" data-order-id="${safeOrderId}">
-                Hủy đơn hàng
+                Cancel order
               </button>
             ` : ''}
           </div>
@@ -1599,7 +1605,7 @@ function populateOrderDetailModal(order) {
       modalCancelBtn.classList.remove('d-none');
       modalCancelBtn.dataset.orderId = String(order._id);
       modalCancelBtn.disabled = false;
-      modalCancelBtn.textContent = 'Hủy đơn hàng';
+      modalCancelBtn.textContent = 'Cancel order';
     } else {
       modalCancelBtn.classList.add('d-none');
       modalCancelBtn.dataset.orderId = '';
@@ -1633,7 +1639,7 @@ function openCancelOrderConfirm(orderId) {
 
   const authStatus = getAuthStatus();
   if (authStatus !== 'student') {
-    showToast('Vui lòng đăng nhập tài khoản sinh viên để hủy đơn hàng.', 'warning');
+    showToast('Please sign in with a student account to cancel orders.', 'warning');
     return;
   }
 
@@ -1648,7 +1654,7 @@ function openCancelOrderConfirm(orderId) {
   if (modalEl && typeof bootstrap !== 'undefined') {
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     modal.show();
-  } else if (window.confirm(`Bạn có chắc chắn muốn hủy đơn hàng #${shortId} không?`)) {
+  } else if (window.confirm(`Are you sure you want to cancel order #${shortId}?`)) {
     confirmCancelOrder();
   }
 }
@@ -1660,7 +1666,7 @@ async function confirmCancelOrder() {
   const authStatus = getAuthStatus();
   if (authStatus !== 'student') {
     closeCancelConfirmModal();
-    showToast('Vui lòng đăng nhập tài khoản sinh viên để hủy đơn hàng.', 'warning');
+    showToast('Please sign in with a student account to cancel orders.', 'warning');
     return;
   }
 
@@ -1677,7 +1683,7 @@ async function confirmCancelOrder() {
 
   if (confirmBtn) {
     confirmBtn.disabled = true;
-    confirmBtn.textContent = 'Đang hủy...';
+    confirmBtn.textContent = 'Cancelling...';
   }
   if (dismissBtn) {
     dismissBtn.disabled = true;
@@ -1707,13 +1713,13 @@ async function confirmCancelOrder() {
 
     if (res.status === 403) {
       closeCancelConfirmModal();
-      showToast(data.message || 'Bạn không có quyền hủy đơn hàng này.', 'danger');
+      showToast(translateBackendMessage(data.message) || 'You do not have permission to cancel this order.', 'danger');
       return;
     }
 
     if (res.status === 404) {
       closeCancelConfirmModal();
-      showToast(data.message || 'Không tìm thấy đơn hàng cần hủy.', 'danger');
+      showToast(translateBackendMessage(data.message) || 'Order not found.', 'danger');
       await loadMyOrders();
       return;
     }
@@ -1722,7 +1728,7 @@ async function confirmCancelOrder() {
     if (res.status === 400 || res.status === 409) {
       closeCancelConfirmModal();
       showToast(
-        data.message || 'Không thể hủy đơn vì đơn hàng đã được căn tin xác nhận hoặc cập nhật trạng thái.',
+        translateBackendMessage(data.message) || 'Unable to cancel order because it has already been confirmed or updated by the canteen.',
         'warning'
       );
       await loadMyOrders();
@@ -1735,7 +1741,7 @@ async function confirmCancelOrder() {
 
     if (!res.ok || !data.success) {
       closeCancelConfirmModal();
-      showToast(data.message || 'Không thể hủy đơn hàng. Vui lòng thử lại.', 'danger');
+      showToast(translateBackendMessage(data.message) || 'Unable to cancel order. Please try again.', 'danger');
       return;
     }
 
@@ -1747,18 +1753,18 @@ async function confirmCancelOrder() {
       closeOrderDetailModal();
     }
 
-    showToast(data.message || 'Hủy đơn hàng thành công!', 'success');
+    showToast(translateBackendMessage(data.message) || 'Order cancelled successfully!', 'success');
     await loadMyOrders();
 
   } catch (error) {
     console.error('confirmCancelOrder error:', error);
     closeCancelConfirmModal();
-    showToast('Không thể kết nối đến máy chủ khi hủy đơn hàng.', 'danger');
+    showToast('Unable to connect to the server while cancelling the order.', 'danger');
   } finally {
     isCancellingOrder = false;
     if (confirmBtn) {
       confirmBtn.disabled = false;
-      confirmBtn.textContent = 'Xác nhận hủy đơn';
+      confirmBtn.textContent = 'Confirm cancellation';
     }
     if (dismissBtn) {
       dismissBtn.disabled = false;

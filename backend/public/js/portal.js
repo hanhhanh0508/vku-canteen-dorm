@@ -80,20 +80,20 @@ function mountTopPortalBar() {
     'background:#0f172a;color:#f8fafc;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;font-family:system-ui,sans-serif;font-size:13px;position:relative;z-index:1030;border-bottom:1px solid #334155;';
 
   const userInfo = user
-    ? `<span>Xin chào, <b>${user.name || user.email}</b> (<span style="color:#38bdf8;text-transform:uppercase;">${user.role}</span>)</span>`
-    : `<span style="color:#fbbf24;">Chưa đăng nhập phiên chung</span>`;
+    ? `<span>Hello, <b>${user.name || user.email}</b> (<span style="color:#38bdf8;text-transform:uppercase;">${user.role}</span>)</span>`
+    : `<span style="color:#fbbf24;">Not signed in</span>`;
 
   bar.innerHTML = `
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-      <a href="/index.html" style="color:#fff;text-decoration:none;font-weight:700;">🏠 Cổng VKU Canteen</a>
+      <a href="/index.html" style="color:#fff;text-decoration:none;font-weight:700;">🏠 VKU Canteen Portal</a>
       <span style="color:#475569;">|</span>
-      <a href="/student.html" style="color:${path.includes('student') ? '#38bdf8' : '#cbd5e1'};text-decoration:none;">Sinh viên</a>
-      <a href="/canteen.html" style="color:${path.includes('canteen') ? '#38bdf8' : '#cbd5e1'};text-decoration:none;">Căn-tin</a>
+      <a href="/student.html" style="color:${path.includes('student') ? '#38bdf8' : '#cbd5e1'};text-decoration:none;">Student</a>
+      <a href="/canteen.html" style="color:${path.includes('canteen') ? '#38bdf8' : '#cbd5e1'};text-decoration:none;">Canteen</a>
       <a href="/admin-shipper.html" style="color:${path.includes('admin-shipper') ? '#38bdf8' : '#cbd5e1'};text-decoration:none;">Admin & Shipper</a>
     </div>
     <div style="display:flex;gap:12px;align-items:center;">
       ${userInfo}
-      <button id="portalLogoutBtn" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;">Đăng xuất</button>
+      <button id="portalLogoutBtn" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;">Sign out</button>
     </div>
   `;
 

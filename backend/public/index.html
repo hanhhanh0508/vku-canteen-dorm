@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VKU Canteen & Dorm Delivery — Cổng Hệ Thống</title>
+  <title>VKU Canteen & Dorm Delivery — System Portal</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
@@ -30,59 +30,59 @@
 <body>
   <div class="card">
     <h1>VKU Canteen & Dorm</h1>
-    <div class="sub">Hệ thống đặt món & giao hàng Ký túc xá VKU</div>
+    <div class="sub">VKU Dormitory Food Ordering & Delivery System</div>
 
     <div class="tabs">
-      <button class="tab active" id="tabLogin" type="button">Đăng nhập</button>
-      <button class="tab" id="tabRegister" type="button">Đăng ký</button>
+      <button class="tab active" id="tabLogin" type="button">Sign in</button>
+      <button class="tab" id="tabRegister" type="button">Register</button>
     </div>
 
-    <!-- Form Đăng nhập -->
+    <!-- Sign-in Form -->
     <form id="loginForm">
       <div class="group">
         <label>Email</label>
         <input type="email" id="loginEmail" placeholder="sv@vku.udn.vn" required />
       </div>
       <div class="group">
-        <label>Mật khẩu</label>
+        <label>Password</label>
         <input type="password" id="loginPassword" placeholder="••••••" required />
       </div>
-      <button class="btn" type="submit">Đăng nhập & Vào hệ thống</button>
+      <button class="btn" type="submit">Sign In & Enter System</button>
     </form>
 
-    <!-- Form Đăng ký -->
+    <!-- Registration Form -->
     <form id="registerForm" class="hidden">
       <div class="group">
-        <label>Họ và tên</label>
-        <input type="text" id="regName" placeholder="Nguyễn Văn A" required />
+        <label>Full name</label>
+        <input type="text" id="regName" placeholder="Nguyen Van A" required />
       </div>
       <div class="group">
         <label>Email</label>
         <input type="email" id="regEmail" placeholder="sv@vku.udn.vn" required />
       </div>
       <div class="group">
-        <label>Mật khẩu</label>
-        <input type="password" id="regPassword" placeholder="Tối thiểu 6 ký tự" required />
+        <label>Password</label>
+        <input type="password" id="regPassword" placeholder="At least 6 characters" required />
       </div>
       <div class="group">
-        <label>Vai trò</label>
+        <label>Role</label>
         <select id="regRole">
-          <option value="student">Sinh viên (Đặt món)</option>
-          <option value="canteen_owner">Chủ Căn-tin (Quản lý món & đơn)</option>
-          <option value="shipper">Shipper (Giao hàng KTX)</option>
-          <option value="admin">Admin (Quản trị hệ thống)</option>
+          <option value="student">Student (Order food)</option>
+          <option value="canteen_owner">Canteen Owner (Manage menu & orders)</option>
+          <option value="shipper">Shipper (Dorm delivery)</option>
+          <option value="admin">Admin (System administrator)</option>
         </select>
       </div>
-      <button class="btn" type="submit">Tạo tài khoản</button>
+      <button class="btn" type="submit">Create Account</button>
     </form>
 
     <div class="msg" id="statusMsg"></div>
 
     <div class="quick-links">
-      <p>Truy cập nhanh các phân hệ (nếu đã đăng nhập sẵn):</p>
+      <p>Quick portal access (if already signed in):</p>
       <div class="links-grid">
-        <a href="/student.html">Sinh viên</a>
-        <a href="/canteen.html">Căn-tin</a>
+        <a href="/student.html">Student</a>
+        <a href="/canteen.html">Canteen</a>
         <a href="/admin-shipper.html">Admin / Shipper</a>
       </div>
     </div>
@@ -117,10 +117,10 @@
       showMsg('');
     };
 
-    // Xử lý Đăng nhập
+    // Handle Sign in
     loginForm.onsubmit = async (e) => {
       e.preventDefault();
-      showMsg('Đang đăng nhập...');
+      showMsg('Signing in...');
       try {
         const res = await fetch(`${API_BASE}/auth/login`, {
           method: 'POST',
@@ -131,22 +131,22 @@
           })
         });
         const data = await res.json();
-        if (!res.ok) return showMsg(data.message || 'Đăng nhập thất bại', true);
+        if (!res.ok) return showMsg(data.message || 'Sign in failed', true);
 
         const token = data.token || data.data?.token;
         const user = data.user || data.data?.user || data;
         saveSession(token, user);
-        showMsg('Thành công! Đang chuyển trang...');
+        showMsg('Success! Redirecting...');
         setTimeout(() => redirectByRole(user.role), 400);
       } catch (err) {
-        showMsg('Lỗi kết nối tới server!', true);
+        showMsg('Unable to connect to the server!', true);
       }
     };
 
-    // Xử lý Đăng ký
+    // Handle Registration
     registerForm.onsubmit = async (e) => {
       e.preventDefault();
-      showMsg('Đang tạo tài khoản...');
+      showMsg('Creating account...');
       try {
         const res = await fetch(`${API_BASE}/auth/register`, {
           method: 'POST',
@@ -159,12 +159,12 @@
           })
         });
         const data = await res.json();
-        if (!res.ok) return showMsg(data.message || 'Đăng ký thất bại', true);
+        if (!res.ok) return showMsg(data.message || 'Registration failed', true);
 
-        showMsg('Đăng ký thành công! Mời bạn đăng nhập.');
+        showMsg('Registration successful! Please sign in.');
         tabLogin.click();
       } catch (err) {
-        showMsg('Lỗi kết nối tới server!', true);
+        showMsg('Unable to connect to the server!', true);
       }
     };
   </script>
